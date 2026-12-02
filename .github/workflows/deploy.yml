@@ -1,0 +1,158 @@
+name: Deploy (production)
+
+# PRODUCTION DEPLOYMENT IS DISABLED. Every job is skipped unless the repository variable
+# PRODUCTION_DEPLOY_ENABLED is set to "true" - do that only after infrastructure has been
+# provisioned and the deployment approved (docs/deployment/ci-cd-guide.md).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "deploy" to confirm a manual production deployment'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false   # never interrupt a running deployment
+
+jobs:
+  gate:
+    name: Deployment gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - id: check
+        env:
+          ENABLED: ${{ vars.PRODUCTION_DEPLOY_ENABLED }}
+          EVENT: ${{ github.event_name }}
+          CONFIRM: ${{ github.event.inputs.confirm }}
+        run: |
+          if [ "$ENABLED" != "true" ]; then
+            echo "Production deployment is disabled (PRODUCTION_DEPLOY_ENABLED != true)."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = "workflow_dispatch" ] && [ "$CONFIRM" != "deploy" ]; then
+            echo "Manual run not confirmed."; echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build and publish images
+    needs: gate
+    if: needs.gate.outputs.enabled == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      backend_image: ${{ steps.refs.outputs.backend }}
+      edge_image: ${{ steps.refs.outputs.edge }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - id: names
+        run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: backend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          push: true
+          tags: ghcr.io/${{ steps.names.outputs.owner }}/plastic-b2b-backend:sha-${{ github.sha }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - id: edge
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: frontend/Dockerfile
+          push: true
+          tags: ghcr.io/${{ steps.names.outputs.owner }}/plastic-b2b-edge:sha-${{ github.sha }}
+          cache-from: type=gha,scope=edge
+          cache-to: type=gha,mode=max,scope=edge
+      - name: Immutable image references (digests)
+        id: refs
+        run: |
+          echo "backend=ghcr.io/${{ steps.names.outputs.owner }}/plastic-b2b-backend@${{ steps.backend.outputs.digest }}" >> "$GITHUB_OUTPUT"
+          echo "edge=ghcr.io/${{ steps.names.outputs.owner }}/plastic-b2b-edge@${{ steps.edge.outputs.digest }}" >> "$GITHUB_OUTPUT"
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ${{ steps.refs.outputs.backend }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+  deploy:
+    name: Deploy to EC2 via SSM
+    needs: [gate, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The "production" environment must be configured with required reviewers: that is the
+    # manual deployment authorisation step.
+    environment: production
+    permissions:
+      contents: read
+      id-token: write   # GitHub OIDC -> AWS, no stored AWS keys
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: gha-deploy-${{ github.run_id }}
+
+      - name: Package deployment bundle
+        run: |
+          tar -czf bundle.tgz scripts docker-compose.prod.yml infrastructure .env.production.example
+          KEY="bundles/${GITHUB_SHA}.tgz"
+          echo "BUNDLE_KEY=$KEY" >> "$GITHUB_ENV"
+          aws s3 cp bundle.tgz "s3://${{ vars.DEPLOY_BUCKET }}/${KEY}" --sse AES256 --only-show-errors
+
+      - name: Run deployment on the instance (no SSH)
+        env:
+          BACKEND_IMAGE: ${{ needs.build.outputs.backend_image }}
+          EDGE_IMAGE: ${{ needs.build.outputs.edge_image }}
+        run: |
+          CMD="set -e; aws s3 cp s3://${{ vars.DEPLOY_BUCKET }}/${BUNDLE_KEY} /tmp/bundle.tgz --only-show-errors; mkdir -p /srv/plastic; tar -xzf /tmp/bundle.tgz -C /srv/plastic; chmod +x /srv/plastic/scripts/*/*.sh; /srv/plastic/scripts/deployment/remote-entry.sh '${BACKEND_IMAGE}' '${EDGE_IMAGE}' '${{ github.repository_owner }}'"
+          ID=$(aws ssm send-command \
+                --instance-ids "${{ vars.EC2_INSTANCE_ID }}" \
+                --document-name AWS-RunShellScript \
+                --comment "deploy ${GITHUB_SHA}" \
+                --timeout-seconds 1500 \
+                --parameters "commands=[\"$CMD\"]" \
+                --query Command.CommandId --output text)
+          echo "SSM command: $ID"
+          for i in $(seq 1 90); do
+            STATUS=$(aws ssm get-command-invocation --command-id "$ID" --instance-id "${{ vars.EC2_INSTANCE_ID }}" --query Status --output text 2>/dev/null || echo Pending)
+            case "$STATUS" in
+              Success) break;;
+              Failed|Cancelled|TimedOut) break;;
+            esac
+            sleep 15
+          done
+          aws ssm get-command-invocation --command-id "$ID" --instance-id "${{ vars.EC2_INSTANCE_ID }}" \
+            --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
+          [ "$STATUS" = "Success" ] || { echo "Deployment failed: $STATUS"; exit 1; }
+
+      - name: External verification
+        run: |
+          for path in /api/v1/health/ /api/v1/ready/; do
+            curl --fail --silent --show-error --max-time 15 "https://${{ vars.PUBLIC_HOST }}${path}" >/dev/null
+          done
+          echo "production health and readiness verified"

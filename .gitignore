@@ -1,0 +1,58 @@
+# Secrets and local configuration - NEVER commit
+.env
+.env.*
+!.env.example
+!.env.production.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+.aws/
+credentials*
+*.tfstate*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+pytest-results.xml
+*.egg-info/
+
+# Django runtime data
+backend/media/
+backend/private_media/
+backend/staticfiles/
+backend/db.sqlite3
+*.log
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+frontend/.vite/
+*.tsbuildinfo
+
+# Load test and backup output
+perf-results*
+backups/
+*.dump
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings
+.claude/settings.local.json

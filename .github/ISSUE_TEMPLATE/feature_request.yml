@@ -1,0 +1,19 @@
+name: Feature / task
+description: Propose or track a roadmap item
+labels: [enhancement]
+body:
+  - type: input
+    id: phase
+    attributes: {label: Roadmap phase, placeholder: "e.g. Phase 5 - RFQ and Booking Mode A"}
+    validations: {required: true}
+  - type: textarea
+    id: need
+    attributes: {label: Business need}
+    validations: {required: true}
+  - type: textarea
+    id: acceptance
+    attributes: {label: Acceptance criteria}
+    validations: {required: true}
+  - type: textarea
+    id: privacy
+    attributes: {label: Privacy / authorisation considerations, description: Which role may see or change what?}
