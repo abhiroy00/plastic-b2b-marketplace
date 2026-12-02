@@ -1,0 +1,76 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  GitHub Actions OIDC deploy role for the production environment (Phase 1 DRAFT; NOT provisioned).
+  Grants only: run shell commands on ONE instance through SSM, read the result, and upload deploy bundles.
+
+Parameters:
+  GitHubOwnerAndRepo:
+    Type: String
+    Description: "owner/repo, e.g. my-org/plastic-b2b-marketplace"
+    AllowedPattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+  InstanceId:
+    Type: String
+    AllowedPattern: "^i-[0-9a-f]+$"
+  BundleBucketName:
+    Type: String
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Set false if the account already has the token.actions.githubusercontent.com provider.
+  ExistingOidcProviderArn:
+    Type: String
+    Default: ""
+
+Conditions:
+  MakeProvider: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: plastic-b2b-github-deploy
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [MakeProvider, !Ref GitHubOidcProvider, !Ref ExistingOidcProviderArn]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                "token.actions.githubusercontent.com:aud": sts.amazonaws.com
+                # Only jobs running in the GitHub "production" environment of this repo can assume the role.
+                "token.actions.githubusercontent.com:sub": !Sub "repo:${GitHubOwnerAndRepo}:environment:production"
+      Policies:
+        - PolicyName: ssm-deploy-minimal
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: RunCommandOnTheAppInstanceOnly
+                Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript"
+              - Sid: ReadCommandResults
+                Effect: Allow
+                Action: [ssm:GetCommandInvocation, ssm:ListCommandInvocations]
+                Resource: "*"
+              - Sid: UploadDeployBundles
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${BundleBucketName}/bundles/*"
+
+Outputs:
+  DeployRoleArn:
+    Value: !GetAtt DeployRole.Arn
+    Description: Store as the AWS_DEPLOY_ROLE_ARN variable of the GitHub "production" environment.

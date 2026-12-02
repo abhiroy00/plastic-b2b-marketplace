@@ -1,0 +1,6 @@
+# Accepted findings, each with a justification. Review whenever infrastructure changes.
+
+# Security group must accept HTTP/HTTPS from the internet: Nginx is the only public entry point.
+AVD-AWS-0107
+# Egress is open on purpose: image pulls, OS updates, SMTP and (Phase 9) Razorpay API calls.
+AVD-AWS-0104

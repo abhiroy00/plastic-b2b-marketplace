@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: platform
+    folder: Plastic B2B
+    type: file
+    options: {path: /var/lib/grafana/dashboards}

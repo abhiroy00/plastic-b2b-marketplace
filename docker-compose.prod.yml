@@ -1,0 +1,209 @@
+# Production stack for ONE EC2 instance. Deployed by scripts/deployment/deploy.sh.
+# Required variables come from /srv/plastic/.env (root-owned, mode 600). See docs/deployment/environment-variables.md
+# Only Nginx publishes ports. Postgres and Redis live on an internal network with no published ports.
+
+name: plastic-b2b
+
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "5"}
+
+x-backend: &backend
+  image: ${BACKEND_IMAGE:?set BACKEND_IMAGE}
+  restart: unless-stopped
+  env_file: [.env]
+  environment:
+    DJANGO_SETTINGS_MODULE: config.settings.production
+    APP_ENV: production
+    DB_HOST: postgres
+    REDIS_URL: redis://redis:6379/0
+    CELERY_BROKER_URL: redis://redis:6379/1
+    CELERY_RESULT_BACKEND: redis://redis:6379/2
+    DJANGO_ALLOWED_HOSTS: ${PUBLIC_HOST:?},backend
+  networks: [internal]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: ["/tmp", "/dev/shm"]
+  logging: *logging
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+
+services:
+  nginx:
+    image: ${EDGE_IMAGE:?set EDGE_IMAGE}
+    restart: unless-stopped
+    environment:
+      SERVER_NAME: ${PUBLIC_HOST:?}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - static:/var/www/static:ro
+      - certbot_www:/var/www/certbot
+      - letsencrypt:/etc/letsencrypt:ro
+    networks: [internal, public]
+    depends_on: [backend]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    mem_limit: 256m
+
+  backend:
+    <<: *backend
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      APP_ENV: production
+      DB_HOST: postgres
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      DJANGO_ALLOWED_HOSTS: ${PUBLIC_HOST:?},backend
+      RUN_COLLECTSTATIC: "1"
+    volumes:
+      - static:/app/staticfiles
+      - media:/app/media
+      - private_media:/app/private_media
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; r=u.Request('http://127.0.0.1:8000/api/v1/health/',headers={'Host':'backend'}); u.urlopen(r,timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    mem_limit: 768m
+    stop_grace_period: 40s
+
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "config", "worker", "-l", "info", "--concurrency", "2"]
+    volumes: [private_media:/app/private_media]
+    mem_limit: 512m
+    stop_grace_period: 90s   # let in-flight tasks finish (warm shutdown)
+
+  beat:
+    <<: *backend
+    command: ["celery", "-A", "config", "beat", "-l", "info", "--schedule", "/tmp/celerybeat-schedule"]
+    mem_limit: 192m
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-plastic_b2b}
+      POSTGRES_USER: ${DB_USER:-plastic}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes: ["${DATA_DIR:-/srv/plastic/data}/postgres:/var/lib/postgresql/data"]   # encrypted EBS volume
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-plastic} -d ${DB_NAME:-plastic_b2b}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    mem_limit: 1g
+    shm_size: 128m
+    stop_grace_period: 60s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    volumes: ["${DATA_DIR:-/srv/plastic/data}/redis:/data"]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    mem_limit: 320m
+
+  certbot:  # run on demand: docker compose run --rm certbot ...   (see setup-https.sh)
+    profiles: [tools]
+    image: certbot/certbot:v4.2.0
+    volumes:
+      - certbot_www:/var/www/certbot
+      - letsencrypt:/etc/letsencrypt
+    networks: [public]
+
+  # ---- Optional monitoring (docker compose --profile monitoring up -d) ----
+  # Prometheus/Grafana publish NO public ports. Grafana is reachable only through an SSM port-forward
+  # to 127.0.0.1:3000 on the instance.
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    volumes:
+      - ./infrastructure/monitoring/prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    networks: [internal]
+    logging: *logging
+    mem_limit: 512m
+
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana-oss:12.0.2
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: http://localhost:3000
+    volumes:
+      - ./infrastructure/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports: ["127.0.0.1:3000:3000"]
+    networks: [internal]
+    logging: *logging
+    mem_limit: 384m
+
+  node-exporter:
+    profiles: [monitoring]
+    image: prom/node-exporter:v1.9.1
+    restart: unless-stopped
+    command: ["--path.rootfs=/host", "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"]
+    volumes: ["/:/host:ro,rslave"]
+    pid: host
+    networks: [internal]
+    mem_limit: 64m
+
+  postgres-exporter:
+    profiles: [monitoring]
+    image: prometheuscommunity/postgres-exporter:v0.17.1
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_URI: postgres:5432/${DB_NAME:-plastic_b2b}?sslmode=disable
+      DATA_SOURCE_USER: ${DB_USER:-plastic}
+      DATA_SOURCE_PASS: ${DB_PASSWORD:?}
+    networks: [internal]
+    mem_limit: 64m
+
+  redis-exporter:
+    profiles: [monitoring]
+    image: oliver006/redis_exporter:v1.74.0
+    restart: unless-stopped
+    environment: {REDIS_ADDR: "redis://redis:6379"}
+    networks: [internal]
+    mem_limit: 64m
+
+  celery-exporter:
+    profiles: [monitoring]
+    image: danihodovic/celery-exporter:0.11.3
+    restart: unless-stopped
+    command: ["--broker-url=redis://redis:6379/1"]
+    networks: [internal]
+    mem_limit: 128m
+
+networks:
+  internal: {}   # shared app network; outbound access stays open for email/Razorpay later
+  public: {}
+
+volumes:
+  static:
+  media:
+  private_media:
+  certbot_www:
+  letsencrypt:
+  prometheus_data:
+  grafana_data:

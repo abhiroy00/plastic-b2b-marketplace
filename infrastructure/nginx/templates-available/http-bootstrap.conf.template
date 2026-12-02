@@ -1,0 +1,10 @@
+# Used only until the first certificate is issued: serves the ACME challenge and
+# redirects everything else. No application traffic is served over plain HTTP.
+server {
+    listen 80 default_server;
+    server_name _;
+
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location = /nginx-health { access_log off; default_type text/plain; return 200 "ok"; }
+    location / { return 503 "TLS certificate not issued yet. Run scripts/deployment/setup-https.sh\n"; }
+}

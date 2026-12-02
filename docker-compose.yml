@@ -1,0 +1,99 @@
+# Local development stack. NOT for production (see docker-compose.prod.yml).
+#   make up            -> postgres, redis, mailpit (infra only; run Django/Vite on the host)
+#   make up-full       -> also backend, celery worker/beat, built frontend  (profile: full)
+#   make up-monitoring -> adds Prometheus + Grafana                        (profile: monitoring)
+# All published ports bind to 127.0.0.1 only. Credentials below are development-only.
+
+name: plastic-b2b-dev
+
+x-backend-env: &backend-env
+  DJANGO_SETTINGS_MODULE: config.settings.development
+  APP_ENV: development
+  DB_HOST: postgres
+  DB_NAME: plastic_b2b
+  DB_USER: plastic
+  DB_PASSWORD: ${POSTGRES_PASSWORD:-plastic_dev_only}
+  REDIS_URL: redis://redis:6379/0
+  CELERY_BROKER_URL: redis://redis:6379/1
+  CELERY_RESULT_BACKEND: redis://redis:6379/2
+  EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
+  EMAIL_HOST: mailpit
+  EMAIL_PORT: "1025"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: plastic_b2b
+      POSTGRES_USER: plastic
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-plastic_dev_only}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U plastic -d plastic_b2b"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    ports: ["127.0.0.1:6379:6379"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:  # local SMTP sink + web UI, so no paid email service is needed
+    image: axllent/mailpit:v1.27
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+
+  backend:
+    profiles: [full]
+    build: ./backend
+    environment: *backend-env
+    command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  worker:
+    profiles: [full]
+    build: ./backend
+    environment: *backend-env
+    command: ["celery", "-A", "config", "worker", "-l", "info", "--concurrency", "2"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  beat:
+    profiles: [full]
+    build: ./backend
+    environment: *backend-env
+    command: ["celery", "-A", "config", "beat", "-l", "info"]
+    depends_on:
+      redis: {condition: service_healthy}
+
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.5.0
+    volumes: ["./infrastructure/monitoring/prometheus:/etc/prometheus:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana-oss:12.0.2
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin_dev_only}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./infrastructure/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+
+volumes:
+  pgdata:
+  redisdata:
