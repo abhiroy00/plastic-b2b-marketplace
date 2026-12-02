@@ -1,0 +1,56 @@
+# Security Checklist
+
+Legend: ✅ implemented and tested in Phase 1 · 🟡 designed/documented, not yet built or verified · ⏳ planned phase · ❌ not done.
+No item here implies a passed audit.
+
+## Application
+| Control | Status | Evidence |
+|---|---|---|
+| Argon2 password hashing, 12-char minimum, common/numeric/similarity validators | ✅ | `config/settings/base.py`; tests use MD5 hasher only in `testing.py` |
+| JWT access 15 min, refresh 7 days, rotation + blacklist | ✅ | `tests/test_auth.py` |
+| HttpOnly cookies, SameSite=Lax, Secure in prod, refresh path-scoped | ✅ | `test_login_sets_httponly_cookies...`; `production.py` |
+| CSRF enforced for cookie-authenticated unsafe methods | ✅ | `test_cookie_authenticated_unsafe_requests_require_csrf` |
+| No tokens in `localStorage`/`sessionStorage` | ✅ | ESLint `no-restricted-globals` + `auth.test.tsx` |
+| Login throttling + per-account lockout | ✅ | `test_account_lockout...`, `test_login_endpoint_is_rate_limited` |
+| OTP throttling scope | 🟡 | `otp` rate defined; endpoints in Phase 2 |
+| Account enumeration prevention (login) | ✅ | `test_wrong_password_and_unknown_email_are_indistinguishable` |
+| RBAC permission classes per portal | ✅ | `tests/test_permissions.py` (3×3 matrix) |
+| Object-level auth + org isolation | ✅ | `tests/test_organizations.py` |
+| Role not client-controllable | ✅ | `test_role_is_not_user_controllable_via_api` |
+| Uniform error envelope, no internals in 500s | ✅ | `test_unhandled_exception_returns_generic_500...` |
+| Health/readiness leak no infrastructure details | ✅ | `test_ready_reports_failure_without_leaking_details` |
+| Log redaction (secrets, tokens, emails) | ✅ | `tests/test_platform.py` redaction cases |
+| Audit log append-only; no raw emails | ✅ | `tests/test_audit.py` |
+| Upload validation (size, magic bytes, extension) | ✅ utility | `tests/test_platform.py`; no upload endpoint yet |
+| Malware scanning for uploads | ⏳ Phase 3 | ClamAV daemon container + quarantine-until-clean design |
+| Private KYC storage not web-served | 🟡 | `PRIVATE_MEDIA_ROOT`; Nginx `/media/` returns 404; streamed via API in Phase 3 |
+| Payment secrets: never store card/CVV/UPI PIN | 🟡 | Razorpay hosted checkout only (Phase 9) |
+| Webhook signature + idempotency | ⏳ Phase 9 | |
+| Admin MFA | ⏳ recommended Phase 2 | |
+
+## Transport and headers
+| Control | Status |
+|---|---|
+| HTTPS redirect, HSTS, secure cookies in production | ✅ settings; 🟡 live verification at deployment |
+| CSP (API strict; docs/admin relaxed; SPA strict at Nginx) | ✅ API tests; 🟡 SPA header verified only at deployment |
+| X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy | ✅ |
+| `manage.py check --deploy` clean with production settings | ✅ `test_django_deploy_check_passes...` |
+| Production refuses weak secret key / wildcard hosts / non-HTTPS origins | ✅ `test_production_settings_refuse_unsafe_configuration` |
+| CORS strict allow-list (same-origin by design) | ✅ |
+
+## Infrastructure and supply chain
+| Control | Status |
+|---|---|
+| Only Nginx publishes ports; DB/Redis internal; Grafana loopback | ✅ compose; 🟡 asserted in CI, never run (Docker unavailable locally) |
+| Non-root backend container, `no-new-privileges`, `cap_drop: ALL`, read-only root FS | ✅ config; 🟡 not run locally |
+| Encrypted EBS, IMDSv2 required (hop limit 1), no inbound SSH, SSM admin | 🟡 CloudFormation drafted and cfn-lint clean; **not provisioned** |
+| OIDC deploy role scoped to `environment:production` | 🟡 drafted; not provisioned |
+| Hash-pinned Python deps; `npm ci`; pinned image tags; Actions pinned by SHA | ✅ |
+| pip-audit, npm audit, Bandit, Trivy (image + IaC), Gitleaks in CI | ✅ pip-audit/Bandit/npm audit run locally; 🟡 Trivy/Gitleaks run only in CI |
+| Pre-commit hooks (ruff, gitleaks, bandit, prettier, eslint, conventional commits) | ✅ configured; not installed in this session |
+| Secrets management: env files mode 600, never committed | ✅ `.gitignore`, `validate-env.sh` |
+| Dependabot/Renovate | ❌ not configured (recommend enabling on GitHub) |
+| Independent penetration test | ❌ required before go-live (Phase 14-15) |
+
+## Per-feature gate (apply to every new endpoint/export/PDF/notification)
+1. Who may see each field? Serializer per audience. 2. Cross-tenant test returns 404. 3. Counter-party contact/KYC/bank fields absent (test). 4. Audit sensitive writes. 5. Logs contain no PII. 6. Throttle if abusable.
