@@ -1,0 +1,14 @@
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+media
+private_media
+staticfiles
+tests
+locust
+.env
+.env.*

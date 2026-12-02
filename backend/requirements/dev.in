@@ -1,0 +1,11 @@
+-r base.in
+pytest>=8.4
+pytest-django>=4.11
+pytest-cov>=6.2
+factory-boy>=3.3
+ruff>=0.12
+bandit>=1.8
+pip-audit>=2.9
+cfn-lint>=1.38
+pyyaml>=6.0
+locust>=2.37

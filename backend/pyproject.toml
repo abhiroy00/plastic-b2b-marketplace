@@ -1,0 +1,40 @@
+[project]
+name = "plastic-b2b-backend"
+version = "0.1.0"
+description = "Plastic Raw Material B2B Marketplace - backend (Django modular monolith)"
+requires-python = ">=3.13,<3.14"
+readme = "../README.md"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["migrations", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "DJ", "C4", "SIM", "RUF", "PT"]
+ignore = ["RUF012", "S101"]  # S101: assert is idiomatic in pytest
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S311", "PT018", "PT011"]
+"config/settings/*.py" = ["F403", "F405", "S105"]
+"locust/**" = ["S311"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.testing"
+python_files = ["test_*.py"]
+addopts = "-ra --strict-markers --reuse-db"
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["apps", "config"]
+branch = true
+omit = ["*/migrations/*", "*/tests/*", "config/asgi.py", "config/wsgi.py", "apps/*/admin.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+fail_under = 85
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv", "locust"]
+skips = ["B101"]
