@@ -7,7 +7,7 @@ scratch. Read this file first, then `CLAUDE.md` (binding project rules), then
 summarizes). If anything here conflicts with `CLAUDE.md` or `docs/project-status.md`, those
 two win - this file is a snapshot/summary, they are the live source of truth.
 
-Last synchronized with project state: **2026-12-03, end of Phase 9**.
+Last synchronized with project state: **2026-12-03, end of Phase 11 (notifications half done, `communications` half not built - see §6b/§4)**.
 
 ---
 
@@ -86,7 +86,7 @@ restrictions, and the Definition of Done. The rest of this file assumes you have
   `apps.core.uploads.validate_upload` (size/magic-bytes/extension check);
   `apps.core.malware_scan` (ClamAV/clamd, fail-closed).
 
-## 4. Phase-by-phase summary (Phase 0-9 done; Phase 10 next)
+## 4. Phase-by-phase summary (Phase 0-10 done; Phase 11 notifications done, communications not built; Phase 12 next)
 
 Full detail with exact file names, test counts and verification notes for every phase is in
 `docs/project-status.md` - this is a compressed index into it.
@@ -102,9 +102,9 @@ Full detail with exact file names, test counts and verification notes for every 
 | 6 | (reuses `assignments`) | Customer-selected seller (Booking Mode B) - same services as Mode A, admin still monitors |
 | 7 | `quotations` | Seller quoting with versioned revisions, admin review/share, customer compare/approve/reject, 7-day auto-expiry via Celery Beat |
 | 8 | `orders` | Idempotent order confirmation from an approved quotation, inventory reservation/release, order state machine + history, cancellation, D-05 post-order organisation-name reveal |
-| **9** | `payments` | **Just finished.** Razorpay payment (dev-stub in this environment), platform invoices (PDF), flat configurable GST and commission, manual seller payout tracking. Full detail in §6 below. |
-| 10 | `logistics` (not created) | **Next.** Dispatch, shipment records, delivery confirmation, completion. No decisions blocking it per the roadmap. |
-| 11 | `communications`/`notifications` | In-app + email notifications, admin-mediated messages (needs D-16: email/SMS provider) |
+| 9 | `payments` | Razorpay payment (dev-stub in this environment), platform invoices (PDF), flat configurable GST and commission, manual seller payout tracking. Full detail in §6 below. |
+| 10 | `logistics` | `Shipment`/`DeliveryRecord` tracking; seller dispatches/fulfils their own order (dispatch → in_transit → delivered → completed, with delivery_failed → redispatch), customer confirms receipt, Super Admin monitors/overrides. Full detail in §6a below. |
+| **11** | `notifications` (done); `communications` (**not built**) | **Just finished, partially.** In-app + dev-only email notifications on 7 key status changes, shared bell across all portals (D-16 resolved). Admin-mediated messaging threads (`communications`) were **not built** - flagged as a scope gap, see §6b. |
 | 12 | `reviews`/`complaints` | Verified reviews, complaints, dispute resolution (needs D-14: review eligibility) |
 | 13 | `analytics` | KPI dashboards (Recharts), reports/exports, granular admin roles/settings UI |
 | 14 | - | Full security/privacy/pen test, load/concurrency tests, backup restore drill |
@@ -117,7 +117,7 @@ implemented** - this is a hard rule in `CLAUDE.md`, not a suggestion.
 ## 5. Business decisions register (D-01 through D-21)
 
 Full table with exact wording: `docs/requirements/open-business-decisions.md`. Status as of
-Phase 9:
+Phase 11:
 
 - **Resolved**: D-01 (platform invoices), D-02 (flat configurable GST, **no tax advisor
   consulted - placeholder only**), D-03 (platform collects via Razorpay, manual payout),
@@ -127,18 +127,19 @@ Phase 9:
   validity), D-09 (payment required before processing), D-10 (KYC doc list: PAN + GST cert +
   business registration, manual review only), D-12 (single `super_admin` role for now, no
   admin MFA by instruction), D-13 (catalog/listings visible to signed-in accounts only, no
-  anonymous browsing), D-15 (kg is the canonical unit).
+  anonymous browsing), D-15 (kg is the canonical unit), D-16 (dev-only console/Mailpit email
+  for now, built provider-agnostically; SMS/WhatsApp deferred behind `FEATURE_WHATSAPP`;
+  notifications fire on key status changes only).
 - **Still open**: D-11 (data retention/deletion rules), D-14 (review eligibility/moderation,
-  blocks Phase 12), D-16 (email/SMS provider, blocks Phase 11), D-17 (production domain/AWS
-  region/budget, blocks Phase 15), D-18 (backup RPO/RTO, blocks Phase 14-15), D-19
-  (licence/ownership terms), D-20 (GitHub org vs personal account - blocks pushing the repo
-  now), D-21 (staging environment needed?).
+  blocks Phase 12), D-17 (production domain/AWS region/budget, blocks Phase 15), D-18
+  (backup RPO/RTO, blocks Phase 14-15), D-19 (licence/ownership terms), D-20 (GitHub org vs
+  personal account - blocks pushing the repo now), D-21 (staging environment needed?).
 
 **Do not invent an answer to any open decision.** If work depends on one, ask the user
 (client) - this is explicit in `CLAUDE.md`: "Do not invent legal invoicing/tax/settlement
 rules."
 
-## 6. Phase 9 in detail (most recent work, most likely to need follow-up)
+## 6. Phase 9 in detail (second most recent work, most likely to need follow-up)
 
 Backend: new `apps/payments` app.
 
@@ -193,16 +194,146 @@ Backend: new `apps/payments` app.
   (4 tests). Both exercise the dev-stub path only (by design - no real credentials to test
   against).
 
+## 6a. Phase 10 in detail (most recent work, most likely to need follow-up)
+
+Backend: new `apps/logistics` app, plus five new `Order.status` values.
+
+- `Order.status` gained `dispatched -> in_transit -> delivered -> completed`, with
+  `delivery_failed` branching back to `dispatched` on redispatch - matches the state
+  diagram in `docs/requirements/business-workflow.md` exactly. `apps.orders.services`
+  gained matching transition functions (`mark_dispatched`, `mark_in_transit`,
+  `mark_delivered`, `mark_delivery_failed`, `mark_redispatched`, `mark_completed`), each
+  guarding its own precondition (e.g. `mark_dispatched` only from `processing`) and
+  writing to the existing `OrderStatusHistory`. **D-07's "cancellable until dispatch"
+  rule is now real**: `_CANCELLABLE_STATUSES` was deliberately left unchanged (still only
+  `confirmed`/`payment_pending`/`payment_failed`/`processing`), so `dispatched` and
+  everything after it is no longer cancellable - verified by a test that dispatches an
+  order and then asserts the cancel endpoint returns 400.
+- `Shipment` - one row **per dispatch attempt**, a plain `ForeignKey` to `Order`
+  (deliberately **not** a `OneToOneField` like `Payment`/`Invoice`/`SellerPayout`),
+  because a failed delivery is redispatched as a brand-new `Shipment` row rather than
+  mutating the failed one - the full attempt history (including the failure reason) stays
+  queryable. `DeliveryRecord` is an append-only tracking log per shipment, the same
+  pattern as `OrderStatusHistory`.
+- **No delivery address is modelled anywhere.** `Shipment.carrier_name` and
+  `.tracking_reference` are free-text fields entered by whoever dispatches (the seller,
+  or Super Admin as override) - there is deliberately no courier/ERP API integration
+  (CLAUDE.md scope boundary) and no address field (D-05's legal delivery-exception list
+  is still a separate open decision - see §5). If a future phase needs a real delivery
+  address, that is new scope requiring its own decision, not an oversight to silently fix.
+- Who can do what: the **seller** dispatches and fulfils their own order end to end
+  (dispatch → mark-in-transit → mark-delivered, or mark-delivery-failed → redispatch),
+  matching the seller portal's "fulfil" responsibility. The **customer** gets read-only
+  tracking (carrier/reference, never an address) plus a single action: confirm receipt
+  once `delivered`, which moves the order to `completed`. **Super Admin** can monitor
+  every order's shipment history and override any seller action (dispatch, every status
+  transition, redispatch, and force-complete), consistent with Super Admin controlling
+  the whole flow end to end in every other phase.
+- Endpoints (`backend/apps/logistics/urls.py`): `logistics/mine/orders/{id}/
+  shipments|confirm-receipt/` (customer); `logistics/seller/orders/{id}/shipments|
+  dispatch|mark-in-transit|mark-delivered|mark-delivery-failed|redispatch/` (seller, own
+  orders only); `logistics/admin/` + `.../orders/{id}/shipments|dispatch|
+  mark-in-transit|mark-delivered|mark-delivery-failed|redispatch|complete/` (Super Admin,
+  any order).
+- Frontend: **no new pages or routes were added.** Dispatch/tracking was built into the
+  three existing order pages in place (`frontend/src/features/{customer,seller,admin}/
+  {MyOrdersPage,SellerOrdersPage,OrdersPage}.tsx`), since it is part of the order
+  lifecycle rather than a separate concern - the seller's order card grows dispatch/
+  in-transit/delivered/delivery-failed/redispatch controls depending on current status;
+  the customer's order card grows a read-only tracking line and a "Confirm receipt"
+  button; the admin's order card grows a shipment-history line and a "Mark completed"
+  override. `OrderStatus` and every `STATUS_LABELS` record that types against it
+  (including the Phase 9 customer `PaymentsPage`) had to be extended for the five new
+  values - if you add another `OrderStatus` value later, search for `STATUS_LABELS` to
+  find every place that needs updating too; TypeScript will catch a missed one as a
+  compile error (a `Record<OrderStatus, string>` with a missing key fails to typecheck).
+- Tests: `backend/tests/test_logistics.py` (15 tests - service-layer state transitions,
+  the full happy path to `completed`, delivery-failure/redispatch creating a new
+  `Shipment`, D-07's no-longer-cancellable check, and anonymous/wrong-role/cross-org/
+  validation per endpoint), `frontend/tests/logistics.test.tsx` (5 tests covering the
+  seller dispatch/tracking/delivery-failure/redispatch flow, the customer tracking +
+  confirm-receipt flow, and admin monitoring + completion).
+
+## 6b. Phase 11 in detail (most recent work, most likely to need follow-up)
+
+Backend: new `apps/notifications` app. **`apps/communications` was not built** - see the
+gap note at the end of this section before assuming Phase 11 is fully done.
+
+- D-16 was resolved via explicit question to the client before any code was written:
+  (1) email stays dev-only (console/Mailpit backend), built provider-agnostically (a
+  Celery task wrapping `django.core.mail.send_mail`, mirroring
+  `apps.accounts.tasks.send_account_email`) so swapping in a real provider later is a
+  settings change, not a code change; (2) SMS/WhatsApp stay deferred behind the existing
+  `FEATURE_WHATSAPP` flag; (3) notifications fire only on "key status changes" - the main
+  state-machine transitions already built in Phases 5-10 - not every audit-logged action.
+- `Notification` model: recipient `User`, `notif_type`, `title`/`body`/`link`,
+  `is_read`/`read_at`. Same D-05 discipline as every other audience-facing field applies
+  to `title`/`body`: organisation names, public IDs and status text only, never a phone/
+  email/other contact detail. `services.notify()` creates the row and fires the email
+  task in one call; `mark_read()`/`mark_all_read()` cover the read state.
+- Added `apps.organizations.selectors.organization_owner()` (mirrors the existing
+  `owner_public_id()` one-owner-per-organisation assumption) to resolve a notification's
+  recipient `User` from an `Organization`/`SellerProfile` - the same assumption Phase 2
+  already relies on elsewhere.
+- Hooked `notify()` into seven existing service functions via the established deferred-
+  cross-app-import pattern (same style as `apps.logistics.services` calling
+  `apps.orders.services`), each notifying the *other* party to the transition:
+  `apps.assignments.services.assign_sellers` (→ seller: requirement assigned),
+  `apps.quotations.services.share_quotation` (→ customer: quotation shared),
+  `apps.orders.services.confirm_order_from_quotation` (→ seller: order confirmed),
+  `apps.orders.services.mark_payment_failed` (→ customer: payment failed),
+  `apps.logistics.services.dispatch_order` (→ customer: dispatched),
+  `apps.logistics.services.mark_shipment_delivered` (→ customer: delivered),
+  `apps.logistics.services.complete_order` (→ seller: completed).
+- Endpoints (`backend/apps/notifications/urls.py`): `GET notifications/mine/` (paginated,
+  filterable by `is_read`/`notif_type`), `GET notifications/mine/unread-count/`, `POST
+  notifications/mine/{id}/read/`, `POST notifications/mine/read-all/` - available to any
+  signed-in role (`permissions.IsAuthenticated`, not a per-role permission class), since
+  a notification is scoped to its own recipient at creation time; requesting another
+  user's notification by id 404s (same cross-tenant-404 discipline as every other app).
+- Frontend: a `NotificationBell` component
+  (`frontend/src/components/NotificationBell.tsx`) dropped into the shared
+  `PortalLayout` header (`frontend/src/layouts/PortalLayout.tsx`) - identical across
+  Customer/Seller/Super Admin, since every role receives notifications and there was no
+  reason to build it three times. Unread-count badge polls every 60s; clicking opens a
+  dropdown panel (list, mark-as-read per item, "mark all read", empty state). The
+  customer/seller portals' `pending('Notifications', Bell, 11)` nav placeholders in
+  `frontend/src/portals/config.ts` were removed, since the feature now lives in the
+  header rather than a separate nav destination.
+- **Test-infra note for anyone adding more tests**: because the bell polls unread-count
+  on every portal page, `frontend/tests/utils.tsx`'s `mockApi()` now has a
+  `DEFAULT_HANDLERS` map defaulting `GET /notifications/mine/unread-count/` to
+  `{ unread_count: 0 }`, merged under any handlers a test supplies explicitly. This kept
+  the 11 pre-existing test files that render a portal page from all needing an unrelated
+  mock added. If you add another always-on, cross-cutting polling call like this later,
+  follow the same pattern rather than editing every test file.
+- Tests: `backend/tests/test_notifications.py` (14 tests - `notify`/`mark_read`/
+  `mark_all_read` service behaviour, all seven hook points firing to the right party, and
+  the full anonymous/own-notifications-only/cross-user-404/validation set),
+  `frontend/tests/notifications.test.tsx` (4 tests - unread badge + list, mark-read,
+  mark-all-read, empty state).
+- **Scope gap, flagged rather than silently dropped**: the `communications` app (admin-
+  mediated messaging threads between customer/seller/admin - FR-COM-01's "message
+  history, admin-mediated messaging" half; the ERD's `COMMUNICATION_THREAD`/`MESSAGE`
+  entities in `docs/database/erd.md`) was **not built**. D-16 settled the notification
+  *channel* decisions but never addressed the messaging-thread data model or, critically,
+  its D-05 enforcement - who is allowed to see which message, and how admin relays
+  between two parties that must never contact each other directly. That needs its own
+  design pass (likely its own AskUserQuestion-style check, since it is new scope, not
+  just an open decision) before being built. Don't assume it exists just because the
+  roadmap lists it under "Phase 11" - check `docs/project-status.md`'s Phase 11 detail
+  section for the current honest status.
+
 ## 7. Current test/quality state (verify this is still true before trusting it - re-run)
 
-As of the end of Phase 9 (2026-12-03):
+As of the end of Phase 11's notifications work (2026-12-03):
 
-- Backend: `cd backend && pytest --cov` → **272 passed, 0 failed, 0 skipped**, coverage
-  **91.75%** (gate 85%). `ruff check . && ruff format --check .` clean.
+- Backend: `cd backend && pytest --cov` → **301 passed, 0 failed, 0 skipped**, coverage
+  **91.68%** (gate 85%). `ruff check . && ruff format --check .` clean.
   `python manage.py makemigrations --check --dry-run` clean.
-- Frontend: `cd frontend && npx vitest run` → **72 passed, 0 failed**. `npm run typecheck`,
+- Frontend: `cd frontend && npx vitest run` → **81 passed, 0 failed**. `npm run typecheck`,
   `npm run lint`, `npm run format:check` all clean. `npm run build` succeeds with
-  route-level code-split chunks for every page including both new Phase 9 payment pages.
+  route-level code-split chunks for every page.
 - Playwright e2e smoke: last run at Phase 5, 5/5 passed; not re-run since (no UI changes to
   the smoke-tested flows).
 - **A test-environment quirk to know about**: on this machine, running backend tests
@@ -291,6 +422,9 @@ connection vars: `DB_HOST DB_PORT DB_USER DB_PASSWORD DB_NAME`. Razorpay vars
    was not actually verified - use BLOCKED/FAILED/PARTIAL honestly, as this project's
    history consistently does (see the dev-stub Razorpay, `skipped_dev` malware scanning, and
    the explicit tax-advisor disclaimer as examples of that standard being upheld).
-7. **Only the current approved phase may be implemented** - if Phase 10 has not been
-   explicitly approved by the client, don't start building `apps/logistics` just because
-   it's next on the roadmap.
+7. **Only the current approved phase may be implemented** - if Phase 12 has not been
+   explicitly approved by the client, don't start building `apps/reviews`/
+   `apps/complaints` just because it's next on the roadmap. D-14 (review eligibility/
+   moderation) also needs to be settled before Phase 12 can really start. Separately,
+   Phase 11's `apps/communications` (admin-mediated messaging) still has not been built -
+   see §6b - and needs its own scoping pass, not just approval, before it is.

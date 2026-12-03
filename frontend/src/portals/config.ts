@@ -1,6 +1,5 @@
 import {
   BarChart3,
-  Bell,
   Building2,
   ClipboardList,
   CreditCard,
@@ -76,7 +75,6 @@ export const PORTALS: Record<PortalKey, PortalConfig> = {
       available('Quotations', FileText, 'quotations'),
       available('Orders', ShoppingCart, 'orders'),
       available('Payments & invoices', Receipt, 'payments-invoices'),
-      pending('Notifications', Bell, 11),
       pending('Support & reviews', LifeBuoy, 12),
     ],
   },
@@ -94,7 +92,6 @@ export const PORTALS: Record<PortalKey, PortalConfig> = {
       available('Customer requests', ClipboardList, 'customer-requests'),
       available('Quotations', FileText, 'quotations'),
       available('Orders & dispatch', Truck, 'orders'),
-      pending('Notifications', Bell, 11),
       pending('Sales reports', BarChart3, 13),
     ],
   },

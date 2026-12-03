@@ -65,6 +65,8 @@ INSTALLED_APPS = [
     "apps.quotations",
     "apps.orders",
     "apps.payments",
+    "apps.logistics",
+    "apps.notifications",
     "apps.audit",
 ]
 
@@ -244,6 +246,8 @@ SPECTACULAR_SETTINGS = {
         "OrderStatusEnum": "apps.orders.models.OrderStatus",
         "PaymentStatusEnum": "apps.payments.models.PaymentStatus",
         "SellerPayoutStatusEnum": "apps.payments.models.SellerPayoutStatus",
+        "ShipmentStatusEnum": "apps.logistics.models.ShipmentStatus",
+        "NotificationTypeEnum": "apps.notifications.models.NotificationType",
     },
 }
 API_DOCS_PUBLIC = False  # development.py enables; production requires Super Admin

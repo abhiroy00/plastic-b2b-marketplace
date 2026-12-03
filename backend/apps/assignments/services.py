@@ -47,6 +47,18 @@ def assign_sellers(
             )
         )
     requirement_services.mark_assigned(requirement, actor=actor)
+
+    from apps.notifications.models import NotificationType
+    from apps.notifications.services import notify
+    from apps.organizations.selectors import organization_owner
+
+    for assignment in created:
+        notify(
+            organization_owner(assignment.seller_profile.organization),
+            notif_type=NotificationType.REQUIREMENT_ASSIGNED,
+            title="New requirement assigned",
+            body=f"Requirement {requirement.public_id} has been assigned to you for response.",
+        )
     return created
 
 

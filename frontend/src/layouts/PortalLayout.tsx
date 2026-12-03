@@ -7,6 +7,7 @@ import { Logo } from '@/components/Logo';
 import { PageLoader } from '@/components/PageLoader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { NotificationBell } from '@/components/NotificationBell';
 import { useAuth } from '@/hooks/useAuth';
 import { PORTALS } from '@/portals/config';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -123,6 +124,7 @@ export function PortalLayout({ portal }: { portal: PortalKey }) {
               <p className="text-xs text-muted-foreground">{auth.user.public_id}</p>
             </div>
           )}
+          <NotificationBell />
           <Button variant="outline" size="sm" onClick={handleLogout} disabled={loggingOut}>
             <LogOut /> Sign out
           </Button>

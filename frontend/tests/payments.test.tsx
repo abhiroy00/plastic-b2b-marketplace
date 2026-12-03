@@ -105,9 +105,7 @@ describe('customer Payments & Invoices page', () => {
     expect(screen.getByText('Payment pending', { selector: 'span' })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /pay now/i }));
-    await waitFor(() =>
-      expect(screen.getByText('Paid', { selector: 'span' })).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText('Paid', { selector: 'span' })).toBeInTheDocument());
     expect(screen.getByRole('link', { name: /download invoice/i })).toBeInTheDocument();
   });
 
@@ -166,7 +164,8 @@ describe('admin Payments & Commission page', () => {
       'GET /payments/admin/': () => json({ count: 0, next: null, previous: null, results: [] }),
       'GET /payments/admin/payouts/': () =>
         json({ count: 0, next: null, previous: null, results: [] }),
-      'GET /payments/admin/settings/': () => json({ gst_percent: gst, commission_percent: commission }),
+      'GET /payments/admin/settings/': () =>
+        json({ gst_percent: gst, commission_percent: commission }),
       'PUT /payments/admin/settings/': async (req) => {
         const body = (await req.json()) as PlatformSettings;
         gst = body.gst_percent;

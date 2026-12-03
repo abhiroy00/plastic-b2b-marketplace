@@ -4,6 +4,80 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
 
 ## [Unreleased]
 
+### Added - Phase 11 (Communication and notifications) - partial, see gap below
+- D-16 resolved: (1) email - dev-only console/Mailpit backend, built
+  provider-agnostically so a real provider plugs in later via settings
+  only; (2) SMS/WhatsApp - deferred, stay behind the existing
+  `FEATURE_WHATSAPP` flag; (3) notification scope - key status changes
+  only, not every audit-logged action.
+- Backend: new `apps.notifications` app (`Notification` model, `notify()`/
+  `mark_read()`/`mark_all_read()` services, a Celery email task mirroring
+  `apps.accounts.tasks.send_account_email`). Added
+  `apps.organizations.selectors.organization_owner()` to resolve a
+  notification's recipient. Hooked `notify()` into the seven key status
+  changes via the established deferred-cross-app-import pattern:
+  `assign_sellers`, `share_quotation`, `confirm_order_from_quotation`,
+  `mark_payment_failed`, `dispatch_order`, `mark_shipment_delivered`,
+  `complete_order` - each notifying the other party to the transition.
+  New endpoints: `GET notifications/mine/`, `GET
+  notifications/mine/unread-count/`, `POST notifications/mine/{id}/read/`,
+  `POST notifications/mine/read-all/` (any signed-in role; scoped to the
+  caller's own notifications, cross-user access 404s).
+- Frontend: a `NotificationBell` in the shared `PortalLayout` header
+  (identical across all three portals) - unread badge, dropdown list,
+  mark-read/mark-all-read, empty state. Removed the customer/seller
+  portals' "Notifications" pending nav placeholders now that the feature
+  lives in the header. 4 new RTK Query endpoints/hooks; new
+  `Notification`/`NotificationType` types.
+- **Not built this phase** - flagged, not silently dropped: the
+  `communications` app (admin-mediated messaging threads, FR-COM-01's
+  "message history" half). D-16 settled the notification channel but not
+  the messaging-thread data model or its D-05 enforcement; needs its own
+  design pass. SMS/WhatsApp (FR-COM-02) remain deferred.
+- Backend: 301 tests pass (14 new for `apps.notifications`), 91.68%
+  coverage (gate 85%), Ruff lint+format clean, no migration drift.
+  Frontend: 81 tests pass (4 new for the notification bell), TypeScript/
+  ESLint/Prettier clean, production build OK.
+
+### Added - Phase 10 (Dispatch and delivery)
+- No open business decision blocked this phase. D-07's "cancellable until
+  dispatch" rule now has a real boundary enforced in code and tested:
+  `dispatched` and every status after it are no longer cancellable. D-05: no
+  delivery address is modelled - only shipment status, carrier name and
+  tracking reference are tracked, both free text; the legal
+  delivery-exception list in D-05 remains a separate open item.
+- Backend: `Order.status` gained `dispatched -> in_transit -> delivered ->
+  completed`, with `delivery_failed` branching back to `dispatched` on
+  redispatch (matches the state diagram in `business-workflow.md`).
+  `apps.orders.services` gained matching transition functions, each
+  guarding its own precondition and writing to the existing
+  `OrderStatusHistory`. New `apps.logistics` app: `Shipment` (one row per
+  dispatch attempt - a plain `ForeignKey` to `Order`, not a
+  `OneToOneField`, since a failed delivery is redispatched as a **new** row
+  so the full attempt history survives) and `DeliveryRecord` (append-only
+  tracking log per shipment). `apps.logistics.services` calls
+  `apps.orders.services` via the same deferred cross-app import pattern
+  used since Phase 8/9. No courier/ERP integration exists or is planned
+  without further approval - carrier/tracking fields are free text entered
+  by whoever dispatches. New endpoints let the seller dispatch and fulfil
+  their own orders end to end (dispatch, mark in transit/delivered, mark
+  delivery failed, redispatch), the customer read tracking and confirm
+  receipt once delivered, and Super Admin monitor every order and override
+  any step.
+- Frontend: extended the existing three order pages in place rather than
+  adding new ones, since dispatch/tracking is part of the order lifecycle -
+  seller `OrdersPage` gained dispatch/in-transit/delivered/delivery-failed/
+  redispatch actions, customer `MyOrdersPage` gained read-only tracking and
+  a "Confirm receipt" action, admin `OrdersPage` gained shipment history and
+  a "Mark completed" override, plus the five new statuses in filters and
+  status labels across all affected pages (including the Phase 9 customer
+  `PaymentsPage`, which also types against `OrderStatus`).
+- Backend: 287 tests pass (15 new for `apps.logistics`), 91.52% coverage
+  (gate 85%), Ruff lint+format clean, no migration drift. Frontend: 77 tests
+  pass (5 new for dispatch/tracking/delivery-failure/redispatch/confirm-
+  receipt/admin-complete), TypeScript/ESLint/Prettier clean, production
+  build OK.
+
 ### Added - Phase 9 (Payments, invoices, commission)
 - Decisions applied: **D-01** (invoicing model) - resolved as **platform
   invoices**: the platform issues one invoice per order to the customer,

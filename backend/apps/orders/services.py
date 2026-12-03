@@ -69,6 +69,17 @@ def confirm_order_from_quotation(quotation: Quotation, *, actor) -> Order:
         target_id=str(order.id),
         metadata={"quotation_id": str(quotation.id)},
     )
+
+    from apps.notifications.models import NotificationType
+    from apps.notifications.services import notify
+    from apps.organizations.selectors import organization_owner
+
+    notify(
+        organization_owner(order.seller_profile.organization),
+        notif_type=NotificationType.ORDER_CONFIRMED,
+        title="Order confirmed",
+        body=f"Order {order.public_id} has been confirmed and is awaiting payment.",
+    )
     return order
 
 
@@ -113,6 +124,17 @@ def mark_payment_failed(order: Order, *, actor, reason: str) -> Order:
         )
     _transition(order, OrderStatus.PAYMENT_FAILED, actor=actor, reason=reason)
     order.save(update_fields=["status", "updated_at"])
+
+    from apps.notifications.models import NotificationType
+    from apps.notifications.services import notify
+    from apps.organizations.selectors import organization_owner
+
+    notify(
+        organization_owner(order.customer_organization),
+        notif_type=NotificationType.ORDER_PAYMENT_FAILED,
+        title="Payment failed",
+        body=f"Payment for order {order.public_id} failed. Please retry payment.",
+    )
     return order
 
 
@@ -123,5 +145,80 @@ def retry_payment(order: Order, *, actor) -> Order:
             f"Cannot retry payment while status is '{order.status}'.", code="invalid_state"
         )
     _transition(order, OrderStatus.PAYMENT_PENDING, actor=actor)
+    order.save(update_fields=["status", "updated_at"])
+    return order
+
+
+# --- Phase 10: dispatch and delivery state transitions -------------------------
+# These are called from apps.logistics.services (deferred import there, same
+# cross-app pattern as apps.quotations calling confirm_order_from_quotation
+# and apps.payments calling mark_payment_confirmed/mark_payment_failed) - the
+# Order itself owns its own state machine; apps.logistics owns the Shipment/
+# DeliveryRecord rows that justify each transition.
+
+
+@transaction.atomic
+def mark_dispatched(order: Order, *, actor) -> Order:
+    if order.status != OrderStatus.PROCESSING:
+        raise ValidationError(
+            f"Cannot dispatch an order while status is '{order.status}'.", code="invalid_state"
+        )
+    _transition(order, OrderStatus.DISPATCHED, actor=actor)
+    order.save(update_fields=["status", "updated_at"])
+    return order
+
+
+@transaction.atomic
+def mark_in_transit(order: Order, *, actor) -> Order:
+    if order.status != OrderStatus.DISPATCHED:
+        raise ValidationError(
+            f"Cannot mark in transit while status is '{order.status}'.", code="invalid_state"
+        )
+    _transition(order, OrderStatus.IN_TRANSIT, actor=actor)
+    order.save(update_fields=["status", "updated_at"])
+    return order
+
+
+@transaction.atomic
+def mark_delivered(order: Order, *, actor) -> Order:
+    if order.status != OrderStatus.IN_TRANSIT:
+        raise ValidationError(
+            f"Cannot mark delivered while status is '{order.status}'.", code="invalid_state"
+        )
+    _transition(order, OrderStatus.DELIVERED, actor=actor)
+    order.save(update_fields=["status", "updated_at"])
+    return order
+
+
+@transaction.atomic
+def mark_delivery_failed(order: Order, *, actor, reason: str) -> Order:
+    if order.status not in {OrderStatus.DISPATCHED, OrderStatus.IN_TRANSIT}:
+        raise ValidationError(
+            f"Cannot mark delivery failed while status is '{order.status}'.",
+            code="invalid_state",
+        )
+    _transition(order, OrderStatus.DELIVERY_FAILED, actor=actor, reason=reason)
+    order.save(update_fields=["status", "updated_at"])
+    return order
+
+
+@transaction.atomic
+def mark_redispatched(order: Order, *, actor) -> Order:
+    if order.status != OrderStatus.DELIVERY_FAILED:
+        raise ValidationError(
+            f"Cannot redispatch an order while status is '{order.status}'.", code="invalid_state"
+        )
+    _transition(order, OrderStatus.DISPATCHED, actor=actor)
+    order.save(update_fields=["status", "updated_at"])
+    return order
+
+
+@transaction.atomic
+def mark_completed(order: Order, *, actor) -> Order:
+    if order.status != OrderStatus.DELIVERED:
+        raise ValidationError(
+            f"Cannot complete an order while status is '{order.status}'.", code="invalid_state"
+        )
+    _transition(order, OrderStatus.COMPLETED, actor=actor)
     order.save(update_fields=["status", "updated_at"])
     return order

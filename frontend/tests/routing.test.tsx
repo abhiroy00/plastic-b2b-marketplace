@@ -96,7 +96,7 @@ describe('role-based navigation and honesty about pending features', () => {
     expect(nav).toHaveTextContent('My RFQs');
     expect(nav).not.toHaveTextContent('Product listings'); // seller-only
     expect(nav).not.toHaveTextContent('Audit logs'); // admin-only
-    expect(nav.querySelectorAll('[aria-disabled="true"]').length).toBeGreaterThan(1);
+    expect(nav.querySelectorAll('[aria-disabled="true"]').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Phase \d+/).length).toBeGreaterThan(0);
   });
 

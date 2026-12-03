@@ -1,9 +1,20 @@
-import { Truck } from 'lucide-react';
-import { useGetSellerOrdersQuery } from '@/api/api';
+import { Loader2, Truck } from 'lucide-react';
+import { useState } from 'react';
+import {
+  useDispatchOrderMutation,
+  useGetSellerOrdersQuery,
+  useGetSellerShipmentsQuery,
+  useMarkShipmentDeliveredMutation,
+  useMarkShipmentDeliveryFailedMutation,
+  useMarkShipmentInTransitMutation,
+  useRedispatchOrderMutation,
+} from '@/api/api';
 import { EmptyState } from '@/components/EmptyState';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { OrderStatus, SellerOrder } from '@/types/api';
 import { getErrorMessage } from '@/utils/errors';
@@ -13,16 +24,150 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   payment_pending: 'Payment pending',
   payment_failed: 'Payment failed',
   processing: 'Processing',
+  dispatched: 'Dispatched',
+  in_transit: 'In transit',
+  delivered: 'Delivered',
+  delivery_failed: 'Delivery failed',
+  completed: 'Completed',
   cancelled: 'Cancelled',
 };
 
 function statusBadgeVariant(status: OrderStatus) {
-  if (status === 'processing') return 'secondary' as const;
+  if (status === 'processing' || status === 'completed') return 'secondary' as const;
   if (status === 'cancelled') return 'outline' as const;
   return 'pending' as const;
 }
 
+function DispatchAction({ orderId }: { orderId: string }) {
+  const [dispatch, { isLoading, error }] = useDispatchOrderMutation();
+  const [carrier, setCarrier] = useState('');
+  const [tracking, setTracking] = useState('');
+
+  return (
+    <div className="space-y-2">
+      {error && <Alert variant="destructive">{getErrorMessage(error)}</Alert>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          aria-label="Carrier name"
+          className="w-40"
+          value={carrier}
+          onChange={(e) => setCarrier(e.target.value)}
+          placeholder="Carrier (optional)"
+        />
+        <Input
+          aria-label="Tracking reference"
+          className="w-40"
+          value={tracking}
+          onChange={(e) => setTracking(e.target.value)}
+          placeholder="Tracking ref (optional)"
+        />
+        <Button
+          type="button"
+          size="sm"
+          disabled={isLoading}
+          onClick={() => dispatch({ orderId, carrier_name: carrier, tracking_reference: tracking })}
+        >
+          {isLoading && <Loader2 className="animate-spin" />} Dispatch
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function RedispatchAction({ orderId }: { orderId: string }) {
+  const [redispatch, { isLoading, error }] = useRedispatchOrderMutation();
+  const [carrier, setCarrier] = useState('');
+  const [tracking, setTracking] = useState('');
+
+  return (
+    <div className="space-y-2">
+      {error && <Alert variant="destructive">{getErrorMessage(error)}</Alert>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          aria-label="New carrier name"
+          className="w-40"
+          value={carrier}
+          onChange={(e) => setCarrier(e.target.value)}
+          placeholder="Carrier (optional)"
+        />
+        <Input
+          aria-label="New tracking reference"
+          className="w-40"
+          value={tracking}
+          onChange={(e) => setTracking(e.target.value)}
+          placeholder="Tracking ref (optional)"
+        />
+        <Button
+          type="button"
+          size="sm"
+          disabled={isLoading}
+          onClick={() =>
+            redispatch({ orderId, carrier_name: carrier, tracking_reference: tracking })
+          }
+        >
+          {isLoading && <Loader2 className="animate-spin" />} Redispatch
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function MarkDeliveryFailedAction({ orderId }: { orderId: string }) {
+  const [markFailed, { isLoading, error }] = useMarkShipmentDeliveryFailedMutation();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+
+  if (!open) {
+    return (
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+        Mark delivery failed
+      </Button>
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {error && <Alert variant="destructive">{getErrorMessage(error)}</Alert>}
+      <Input
+        aria-label="Reason delivery failed"
+        className="w-56"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        placeholder="e.g. Address unreachable"
+      />
+      <Button
+        type="button"
+        size="sm"
+        disabled={isLoading || !reason.trim()}
+        onClick={() => markFailed({ orderId, reason: reason.trim() })}
+      >
+        {isLoading && <Loader2 className="animate-spin" />} Confirm
+      </Button>
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>
+        Back
+      </Button>
+    </div>
+  );
+}
+
+function ShipmentTracking({ orderId }: { orderId: string }) {
+  const shipments = useGetSellerShipmentsQuery(orderId);
+  const latest = shipments.data?.[0];
+  if (!latest) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      {latest.carrier_name && `${latest.carrier_name} · `}
+      {latest.tracking_reference && `Ref ${latest.tracking_reference}`}
+    </p>
+  );
+}
+
 function OrderCard({ order }: { order: SellerOrder }) {
+  const [markInTransit, { isLoading: markingInTransit, error: inTransitError }] =
+    useMarkShipmentInTransitMutation();
+  const [markDelivered, { isLoading: markingDelivered, error: deliveredError }] =
+    useMarkShipmentDeliveredMutation();
+
   return (
     <Card>
       <CardHeader>
@@ -41,14 +186,51 @@ function OrderCard({ order }: { order: SellerOrder }) {
         {order.status === 'cancelled' && order.cancelled_reason && (
           <p className="text-sm text-muted-foreground">Reason: {order.cancelled_reason}</p>
         )}
+        {['dispatched', 'in_transit', 'delivered', 'delivery_failed'].includes(order.status) && (
+          <ShipmentTracking orderId={order.id} />
+        )}
+        {inTransitError && <Alert variant="destructive">{getErrorMessage(inTransitError)}</Alert>}
+        {deliveredError && <Alert variant="destructive">{getErrorMessage(deliveredError)}</Alert>}
+
+        {order.status === 'processing' && <DispatchAction orderId={order.id} />}
+        {order.status === 'dispatched' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={markingInTransit}
+              onClick={() => markInTransit({ orderId: order.id })}
+            >
+              {markingInTransit && <Loader2 className="animate-spin" />} Mark in transit
+            </Button>
+            <MarkDeliveryFailedAction orderId={order.id} />
+          </div>
+        )}
+        {order.status === 'in_transit' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={markingDelivered}
+              onClick={() => markDelivered({ orderId: order.id })}
+            >
+              {markingDelivered && <Loader2 className="animate-spin" />} Mark delivered
+            </Button>
+            <MarkDeliveryFailedAction orderId={order.id} />
+          </div>
+        )}
+        {order.status === 'delivery_failed' && <RedispatchAction orderId={order.id} />}
       </CardContent>
     </Card>
   );
 }
 
-/** Seller's own orders (Phase 8, FR-ORD-01/02) - read-only this phase; the
- * admin handles cancellation and payment state. D-05: the customer's
- * organisation name is shown, never contact details. */
+/** Seller's own orders (Phase 8 FR-ORD-01/02, Phase 10 FR-LOG-01 dispatch and
+ * delivery). The seller fulfils their own orders: dispatch, mark in transit/
+ * delivered, mark delivery failed, redispatch. Cancellation and payment
+ * state stay admin-only. D-05: the customer's organisation name is shown,
+ * never contact details or a delivery address - no courier/ERP integration
+ * exists, so carrier/tracking fields are free text entered here. */
 export default function SellerOrdersPage() {
   const orders = useGetSellerOrdersQuery();
 
@@ -57,8 +239,8 @@ export default function SellerOrdersPage() {
       <div>
         <h1 className="text-xl font-semibold">Orders</h1>
         <p className="text-sm text-muted-foreground">
-          Orders confirmed from your approved quotations. Dispatch tracking arrives in a later
-          phase.
+          Orders confirmed from your approved quotations. Dispatch, track and confirm delivery once
+          an order is processing.
         </p>
       </div>
 

@@ -466,7 +466,16 @@ export interface CustomerQuotation {
 // ---- Phase 8: Orders ----
 
 export type OrderStatus =
-  'confirmed' | 'payment_pending' | 'payment_failed' | 'processing' | 'cancelled';
+  | 'confirmed'
+  | 'payment_pending'
+  | 'payment_failed'
+  | 'processing'
+  | 'dispatched'
+  | 'in_transit'
+  | 'delivered'
+  | 'delivery_failed'
+  | 'completed'
+  | 'cancelled';
 
 /** The customer's view of their own order (D-05): the seller's organisation
  * name is shown, never contact details. */
@@ -578,4 +587,63 @@ export interface SellerPayout {
 export interface PlatformSettings {
   gst_percent: string;
   commission_percent: string;
+}
+
+// ---- Phase 10: Dispatch and delivery ----
+// No courier/ERP integration (out of scope); carrier_name/tracking_reference
+// are free text entered by whoever dispatches. No delivery address is
+// modelled (D-05's legal delivery-exception list is still a separate open
+// item) - only status/carrier/tracking are tracked, never an address.
+
+export type ShipmentStatus = 'dispatched' | 'in_transit' | 'delivered' | 'delivery_failed';
+
+export interface DeliveryRecord {
+  id: string;
+  status: ShipmentStatus;
+  note: string;
+  created_at: string;
+}
+
+/** Same shape for every audience - no contact/address details exist on this
+ * model at all. */
+export interface Shipment {
+  id: string;
+  order: string;
+  status: ShipmentStatus;
+  carrier_name: string;
+  tracking_reference: string;
+  dispatched_at: string;
+  delivered_at: string | null;
+  failure_reason: string;
+  delivery_records: DeliveryRecord[];
+  created_at: string;
+}
+
+/** Super Admin monitoring view: adds both parties' organisation name. */
+export interface AdminShipment extends Shipment {
+  order_public_id: string;
+  customer_organization_name: string;
+  seller_organization_name: string;
+}
+
+export type NotificationType =
+  | 'requirement_assigned'
+  | 'quotation_shared'
+  | 'order_confirmed'
+  | 'order_payment_failed'
+  | 'order_dispatched'
+  | 'order_delivered'
+  | 'order_completed';
+
+/** In-app notification - one shape for every audience; a notification only
+ * ever carries its own recipient's data. */
+export interface Notification {
+  id: string;
+  notif_type: NotificationType;
+  title: string;
+  body: string;
+  link: string;
+  is_read: boolean;
+  read_at: string | null;
+  created_at: string;
 }

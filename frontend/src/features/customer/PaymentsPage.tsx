@@ -19,6 +19,11 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   payment_pending: 'Payment pending',
   payment_failed: 'Payment failed',
   processing: 'Paid',
+  dispatched: 'Paid',
+  in_transit: 'Paid',
+  delivered: 'Paid',
+  delivery_failed: 'Paid',
+  completed: 'Paid',
   cancelled: 'Cancelled',
 };
 

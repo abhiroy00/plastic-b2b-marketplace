@@ -41,3 +41,13 @@ def owner_public_id(organization: Organization) -> str:
         organization.memberships.filter(role=MembershipRole.OWNER).select_related("user").first()
     )
     return membership.user.public_id if membership else ""
+
+
+def organization_owner(organization: Organization):
+    """The ``User`` who owns this organisation, or ``None``. Same one-owner-per-
+    organisation assumption as :func:`owner_public_id` - used to resolve the
+    recipient of an in-app/email notification (Phase 11)."""
+    membership = (
+        organization.memberships.filter(role=MembershipRole.OWNER).select_related("user").first()
+    )
+    return membership.user if membership else None

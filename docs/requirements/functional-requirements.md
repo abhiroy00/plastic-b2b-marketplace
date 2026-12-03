@@ -38,7 +38,7 @@ IDs are stable references for traceability. **Status** shows delivery against th
 | FR-QT-02 | Admin review/approve/forward; customer comparison and approval | 7 | ✅ |
 | FR-ORD-01 | Idempotent order creation from approved quotation with inventory reservation | 8 | ✅ |
 | FR-ORD-02 | Central state machine with status history, cancellation | 8 | ✅ |
-| FR-LOG-01 | Dispatch, shipment records, delivery confirmation, completion | 10 | ⏳ |
+| FR-LOG-01 | Dispatch, shipment records, delivery confirmation, completion | 10 | ✅ |
 
 ## FR-PAY Payments and finance
 | FR-PAY-01 | Payment transaction record (`Payment`) with status (`created -> paid`/`failed`), idempotent creation/confirmation | 9 | ✅ |
@@ -47,7 +47,7 @@ IDs are stable references for traceability. **Status** shows delivery against th
 | FR-PAY-03 | Flat, configurable GST calculation (Decimal) and PDF invoices (ReportLab) ✅; flat, configurable commission charged at payment confirmation ✅; manual seller payout tracking ✅ | 9 | **PARTIAL** - reconciliation and refund tracking not built (out of scope per the current scope boundary - no automated payouts/escrow) |
 
 ## FR-COM Communication
-| FR-COM-01 | In-app + email notifications, message history, admin-mediated messaging | 11 | ⏳ |
+| FR-COM-01 | In-app + email notifications, message history, admin-mediated messaging | 11 | **PARTIAL** - in-app + dev-only email notifications on key status changes ✅; message history/admin-mediated messaging (`communications` app) not built |
 |---|---|---|---|
 | FR-COM-02 | SMS, real-time messaging, WhatsApp via provider interfaces and flags | adv. | ⏳ |
 

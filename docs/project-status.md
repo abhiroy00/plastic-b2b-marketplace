@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-03 · Current phase: **Phase 0-9 finished locally (Phase 1 Docker/GitHub/CI still blocked, see below). Phase 10 NOT started - awaiting instruction.**
+Last updated: 2026-12-03 · Current phase: **Phase 0-11 finished locally (Phase 1 Docker/GitHub/CI still blocked, see below). Phase 12 NOT started - awaiting instruction.**
 Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (named blocker) · NOT RUN (written but never executed).
 
 ## Phase summary
@@ -16,6 +16,8 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
 | Phase 7 - Quotations | **DONE**: seller quoting with versioned revisions, admin review/share, customer compare/approve/reject, 7-day auto-expiry (Celery Beat) - see detail below |
 | Phase 8 - Orders | **DONE**: idempotent order confirmation from an approved quotation, inventory reservation/release, payment-state housekeeping, cancellation, D-05 post-order identity reveal - see detail below |
 | Phase 9 - Payments, invoices, commission | **DONE**: Razorpay payment (dev-stub when no real credentials are configured), platform invoices (D-01), flat configurable GST (D-02) and commission (D-04), manual seller payout tracking (D-03) - see detail below |
+| Phase 10 - Dispatch and delivery | **DONE**: `Shipment`/`DeliveryRecord` tracking (FR-LOG-01), seller-fulfilled dispatch/in-transit/delivered/delivery-failed/redispatch, customer confirm-receipt, Super Admin monitoring/override - see detail below |
+| Phase 11 - Communication and notifications | **PARTIAL** (D-16): in-app + dev-only email notifications on the seven key status changes, shared notification bell across all three portals - **DONE**. Admin-mediated messaging threads (`communications` app, FR-COM-01's "message history" half) and SMS/WhatsApp - **NOT BUILT**, deferred - see detail below |
 
 ## Phase 1 Definition-of-Done checklist
 | Item | Status | Evidence |
@@ -433,22 +435,120 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
   integrations, real tax-advisor-reviewed GST logic, a real Razorpay Checkout widget
   (requires real credentials this environment does not have).
 
+## Phase 10 detail (2026-12-03, run on macOS + Homebrew PostgreSQL/Redis)
+- **No open business decision blocked this phase** (per the roadmap). D-07's "cancellable
+  until dispatch" rule now has a real boundary: `Order.is_cancellable` still covers only
+  `confirmed`/`payment_pending`/`payment_failed`/`processing` - `dispatched` and every
+  status after it are not cancellable, verified by an API test. D-05: no delivery address
+  is modelled anywhere in this phase (the legal delivery-exception list in D-05 is still a
+  separate open item) - only shipment status, carrier name and tracking reference are
+  tracked, both free text, never an address or either party's contact details.
+- **Backend**: `Order.status` gained five new values (`dispatched -> in_transit ->
+  delivered -> completed`, with `delivery_failed` branching back to `dispatched` on
+  redispatch), matching the state diagram in `business-workflow.md`; `apps.orders.services`
+  gained matching transition functions (`mark_dispatched`, `mark_in_transit`,
+  `mark_delivered`, `mark_delivery_failed`, `mark_redispatched`, `mark_completed`), each
+  guarding its own precondition and writing to the existing `OrderStatusHistory`. New
+  `apps.logistics` app: `Shipment` (one row per dispatch attempt - a `ForeignKey` to
+  `Order`, not a `OneToOneField`, because a failed delivery is redispatched as a **new**
+  row rather than mutating the old one, keeping the full attempt history) and
+  `DeliveryRecord` (append-only tracking log per shipment, mirroring the
+  `OrderStatusHistory` pattern). `apps.logistics.services` calls into
+  `apps.orders.services` via the same deferred-import cross-app pattern used since Phase
+  8/9. No courier/ERP integration exists or is planned without further approval
+  (CLAUDE.md scope boundary) - `carrier_name`/`tracking_reference` are free-text fields
+  entered by whoever dispatches, never fed by a real carrier API. Endpoints:
+  `logistics/mine/orders/{id}/shipments|confirm-receipt/` (customer, own orders, read +
+  confirm receipt only), `logistics/seller/orders/{id}/shipments|dispatch|
+  mark-in-transit|mark-delivered|mark-delivery-failed|redispatch/` (seller, own orders -
+  the seller fulfils their own order end to end), `logistics/admin/` +
+  `.../orders/{id}/shipments|dispatch|mark-in-transit|mark-delivered|
+  mark-delivery-failed|redispatch|complete/` (Super Admin - monitors every order and can
+  override any seller action, consistent with Super Admin controlling the whole flow).
+  One serializer (`ShipmentSerializer`/`AdminShipmentSerializer` for the admin's extra
+  org-name fields) is enough here, unlike Order/Payment's three-serializer split, because
+  the `Shipment` model itself holds no identity or contact data to leak.
+- **Frontend**: extended the existing order pages rather than adding new ones (dispatch/
+  tracking is part of the order lifecycle, not a separate concern) - seller `OrdersPage`
+  gained dispatch (carrier/tracking inputs), mark in-transit/delivered, mark delivery
+  failed (with reason), and redispatch actions per order; customer `MyOrdersPage` gained
+  read-only shipment tracking (carrier/tracking reference) and a "Confirm receipt" action
+  once `delivered`; admin `OrdersPage` gained shipment history display and a "Mark
+  completed" override action, plus the five new statuses in its status filter.
+  `OrderStatus` and its `STATUS_LABELS` records were extended across all three pages (and
+  the Phase 9 customer `PaymentsPage`, which also types against `OrderStatus`).
+- **Out of scope for Phase 10** (unchanged): real courier/ERP integration, reviews/
+  disputes once delivered (Phase 12), the still-open D-05 delivery-address exception list.
+
+## Phase 11 detail (2026-12-03, run on macOS + Homebrew PostgreSQL/Redis)
+- **D-16 resolved** via explicit user decision before any code was written: (1) email
+  provider - dev-only console/Mailpit backend for now, built provider-agnostically
+  (a Celery task calling `django.core.mail.send_mail`) so a real provider (SES, SendGrid,
+  etc.) can be plugged in later purely via settings, with no code change; (2) SMS/
+  WhatsApp - in-app + email only for this phase, real channels stay behind the existing
+  `FEATURE_WHATSAPP` flag (off) until a provider and budget are approved; (3) notification
+  scope - key status changes only (the main state-machine transitions already built in
+  Phases 5-10), not every audit-logged action.
+- **Backend**: new `apps.notifications` app. `Notification` model (recipient `User`,
+  `notif_type`, `title`/`body`/`link`, `is_read`/`read_at`) - D-05 discipline applies to
+  `title`/`body` exactly as to every other audience-facing field: organisation names,
+  public IDs and status text only, never a phone/email/other contact detail.
+  `services.notify()` creates the in-app row and fires the (dev-only) email task in the
+  same call; `mark_read()`/`mark_all_read()` cover the read state. Added
+  `apps.organizations.selectors.organization_owner()` (mirrors the existing
+  `owner_public_id()` one-owner-per-organisation assumption) to resolve a notification's
+  recipient `User` from an `Organization`/`SellerProfile`. Hooked `notify()` into the
+  seven "key status change" transitions via the established deferred-cross-app-import
+  pattern, each notifying the *other* party to the transition: `assign_sellers()`
+  (seller: requirement assigned), `share_quotation()` (customer: quotation shared),
+  `confirm_order_from_quotation()` (seller: order confirmed), `mark_payment_failed()`
+  (customer: payment failed), `dispatch_order()` (customer: dispatched),
+  `mark_shipment_delivered()` (customer: delivered), `complete_order()` (seller:
+  completed). Endpoints: `GET notifications/mine/` (paginated, filterable by `is_read`/
+  `notif_type`), `GET notifications/mine/unread-count/`, `POST
+  notifications/mine/{id}/read/`, `POST notifications/mine/read-all/` - available to any
+  signed-in role, since a notification is already scoped to its own recipient at creation
+  time; a cross-user `{id}/read/` request 404s (same privacy discipline as every other
+  app).
+- **Frontend**: a `NotificationBell` component in the shared `PortalLayout` header
+  (visible identically across Customer/Seller/Super Admin, since every role receives
+  notifications) - unread-count badge (polled every 60s), a dropdown panel listing
+  notifications with per-item "mark as read" and a "mark all read" action, and an empty
+  state. The customer/seller portals' `pending('Notifications', Bell, 11)` nav
+  placeholders were removed (the feature now lives in the header, not a separate nav
+  page). RTK Query: 4 new endpoints/hooks (`getMyNotifications`, `getMyUnreadNotification
+  Count`, `markNotificationRead`, `markAllNotificationsRead`); new `Notification`/
+  `NotificationType` types in `types/api.ts`.
+- **NOT built this phase** (scope gap - flagged rather than silently dropped per
+  CLAUDE.md): the `communications` app (admin-mediated messaging threads between
+  customer/seller/admin, FR-COM-01's "message history, admin-mediated messaging" half;
+  the ERD's `COMMUNICATION_THREAD`/`MESSAGE` entities). D-16 settled the notification
+  *channel* decisions but did not design the messaging-thread data model or its D-05
+  enforcement (who sees which message, how admin relays between two parties that must
+  never contact each other directly); that needs its own pass before being built. SMS/
+  WhatsApp (FR-COM-02) remain behind `FEATURE_WHATSAPP`, unchanged.
+
 ## Test and quality results (last run 2026-12-03)
-- Backend: pytest **272 passed / 0 failed / 0 skipped** (~17 s on this machine; 13 new for
-  `apps.payments` - dev-stub Razorpay order creation/confirmation idempotency, GST/commission
-  snapshot calculation, invoice PDF generation, payout creation and mark-paid, platform
-  settings default/override, plus the full anonymous/wrong-role/cross-org/validation set for
-  every new endpoint); coverage **91.75 %** (gate 85 %); Ruff lint + format clean;
-  `makemigrations --check --dry-run` clean. `manage.py check --deploy` against production
-  settings requires real secrets not present in this dev environment (`DJANGO_SECRET_KEY`
-  etc.) - unchanged limitation from earlier phases, not a Phase 9 regression.
-- Frontend: Vitest **72 passed** (68 prior + 4 new for the two Phase 9 payment pages -
-  dev-stub pay-now flow, invoice download link, payout mark-paid, GST/commission settings
-  update); TypeScript clean; ESLint clean; Prettier clean; production build OK
-  (`tsc --noEmit && vite build`, route-level code-split chunks confirmed for both new
-  payment pages). One pre-existing routing test's hardcoded pending-nav-item count was
-  updated to match "Payments & invoices" moving from pending to available for the customer
-  portal.
+- Backend: pytest **301 passed / 0 failed / 0 skipped** (~19 s on this machine; 287 prior +
+  14 new for `apps.notifications` - `notify`/`mark_read`/`mark_all_read` service behaviour,
+  all seven hook points firing the right notification to the right party, and the full
+  anonymous/own-notifications-only/cross-user-404/validation set for every new endpoint);
+  coverage **91.68 %** (gate 85 %); Ruff lint + format clean; `makemigrations --check
+  --dry-run` clean. `manage.py check --deploy` against production settings requires real
+  secrets not present in this dev environment (`DJANGO_SECRET_KEY` etc.) - unchanged
+  limitation from earlier phases, not a Phase 11 regression.
+- Frontend: Vitest **81 passed** (77 prior + 4 new for the notification bell - unread
+  badge, listing, mark-read, mark-all-read, empty state - across the shared portal
+  header); TypeScript clean; ESLint clean; Prettier clean; production build OK (`tsc
+  --noEmit && vite build`, route-level code-split chunks confirmed). No new pages or
+  routes were added - the bell lives in the existing shared `PortalLayout` header. One
+  pre-existing routing test's pending-nav-item count assertion was loosened
+  (`toBeGreaterThan(1)` -> `toBeGreaterThan(0)`) since removing the "Notifications"
+  placeholder left the customer portal with one pending nav item instead of two; the test
+  utility's `mockApi()` now defaults `GET /notifications/mine/unread-count/` to `{
+  unread_count: 0 }` so the 11 pre-existing test files that render a portal page did not
+  all need to mock the header's new polling call individually (any test may still override
+  it explicitly).
 - Playwright e2e smoke: unchanged from Phase 5 (**5 passed**); Phase 8 backend was
   verified separately against the real backend via `manage.py shell`, see above.
 - Note: on this machine, running backend tests requires `DJANGO_SETTINGS_MODULE=config.settings.testing`
@@ -472,7 +572,7 @@ Python 3.13.15 · Django 5.2.19 · DRF 3.18.3 · simplejwt (see lock) · Celery 
 - Backend `Dockerfile` has no HEALTHCHECK (health is defined in compose).
 
 ## Pending business decisions
-See [requirements/open-business-decisions.md](requirements/open-business-decisions.md) (D-12, D-10, D-13, D-15, D-06, D-08, D-07, D-09 and now D-01..D-04 resolved; D-05 fully resolved - Phase 5/6/7's public-ID-only scope plus Phase 8's post-order organisation-name reveal; the legal delivery/billing/tax exception list for D-05 is still a separate open item; D-11 data retention still open).
+See [requirements/open-business-decisions.md](requirements/open-business-decisions.md) (D-12, D-10, D-13, D-15, D-06, D-08, D-07, D-09, D-01..D-04 and now D-16 resolved; D-05 fully resolved - Phase 5/6/7's public-ID-only scope plus Phase 8's post-order organisation-name reveal; the legal delivery/billing/tax exception list for D-05 is still a separate open item; D-11 data retention still open).
 
 ## Next recommended step
-Resolve the GitHub/Docker blockers (push, run CI, fix anything CI finds), then approve **Phase 10 - Dispatch and delivery** per the roadmap.
+Resolve the GitHub/Docker blockers (push, run CI, fix anything CI finds). Decide whether to close the Phase 11 gap (the `communications` admin-mediated messaging app) before moving on, or to carry it forward into **Phase 12 - Ratings, complaints, disputes** (needs D-14); either way, Phase 12 itself still needs D-14 settled first.

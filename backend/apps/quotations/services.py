@@ -114,6 +114,20 @@ def share_quotation(quotation: Quotation, *, actor) -> Quotation:
     quotation.expires_at = now + timedelta(days=DEFAULT_VALIDITY_DAYS)
     _transition(quotation, QuotationStatus.SHARED, actor=actor)
     quotation.save(update_fields=["status", "shared_at", "expires_at", "updated_at"])
+
+    from apps.notifications.models import NotificationType
+    from apps.notifications.services import notify
+    from apps.organizations.selectors import organization_owner
+
+    notify(
+        organization_owner(quotation.requirement.customer_organization),
+        notif_type=NotificationType.QUOTATION_SHARED,
+        title="Quotation shared",
+        body=(
+            f"A quotation for requirement {quotation.requirement.public_id} is "
+            "ready for your review."
+        ),
+    )
     return quotation
 
 

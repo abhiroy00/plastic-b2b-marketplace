@@ -1,9 +1,11 @@
 import { Loader2, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
 import {
+  useAdminCompleteOrderMutation,
   useCancelAdminOrderMutation,
   useConfirmOrderPaymentMutation,
   useFailOrderPaymentMutation,
+  useGetAdminOrderShipmentsQuery,
   useGetAdminOrdersQuery,
   useRetryOrderPaymentMutation,
 } from '@/api/api';
@@ -22,13 +24,19 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   payment_pending: 'Payment pending',
   payment_failed: 'Payment failed',
   processing: 'Processing',
+  dispatched: 'Dispatched',
+  in_transit: 'In transit',
+  delivered: 'Delivered',
+  delivery_failed: 'Delivery failed',
+  completed: 'Completed',
   cancelled: 'Cancelled',
 };
 
 const CANCELLABLE: OrderStatus[] = ['confirmed', 'payment_pending', 'payment_failed', 'processing'];
+const TRACKED: OrderStatus[] = ['dispatched', 'in_transit', 'delivered', 'delivery_failed'];
 
 function statusBadgeVariant(status: OrderStatus) {
-  if (status === 'processing') return 'secondary' as const;
+  if (status === 'processing' || status === 'completed') return 'secondary' as const;
   if (status === 'cancelled') return 'outline' as const;
   return 'pending' as const;
 }
@@ -109,6 +117,31 @@ function FailPaymentAction({ orderId }: { orderId: string }) {
   );
 }
 
+function ShipmentHistory({ orderId }: { orderId: string }) {
+  const shipments = useGetAdminOrderShipmentsQuery(orderId);
+  const latest = shipments.data?.[0];
+  if (!latest) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      {latest.carrier_name && `${latest.carrier_name} · `}
+      {latest.tracking_reference && `Ref ${latest.tracking_reference}`}
+      {latest.failure_reason && ` · Failed: ${latest.failure_reason}`}
+    </p>
+  );
+}
+
+function CompleteOrderAction({ orderId }: { orderId: string }) {
+  const [complete, { isLoading, error }] = useAdminCompleteOrderMutation();
+  return (
+    <div className="space-y-2">
+      {error && <Alert variant="destructive">{getErrorMessage(error)}</Alert>}
+      <Button type="button" size="sm" disabled={isLoading} onClick={() => complete(orderId)}>
+        {isLoading && <Loader2 className="animate-spin" />} Mark completed
+      </Button>
+    </div>
+  );
+}
+
 function OrderCard({ order }: { order: AdminOrder }) {
   const [confirmPayment, { isLoading: confirming, error: confirmError }] =
     useConfirmOrderPaymentMutation();
@@ -159,8 +192,10 @@ function OrderCard({ order }: { order: AdminOrder }) {
               {retrying && <Loader2 className="animate-spin" />} Retry payment
             </Button>
           )}
+          {order.status === 'delivered' && <CompleteOrderAction orderId={order.id} />}
           {CANCELLABLE.includes(order.status) && <CancelAction orderId={order.id} />}
         </div>
+        {TRACKED.includes(order.status) && <ShipmentHistory orderId={order.id} />}
       </CardContent>
     </Card>
   );
@@ -179,6 +214,11 @@ export default function OrdersPage() {
     { value: 'payment_pending', label: 'Payment pending' },
     { value: 'payment_failed', label: 'Payment failed' },
     { value: 'processing', label: 'Processing' },
+    { value: 'dispatched', label: 'Dispatched' },
+    { value: 'in_transit', label: 'In transit' },
+    { value: 'delivered', label: 'Delivered' },
+    { value: 'delivery_failed', label: 'Delivery failed' },
+    { value: 'completed', label: 'Completed' },
     { value: 'cancelled', label: 'Cancelled' },
   ];
 

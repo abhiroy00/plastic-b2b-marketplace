@@ -13,6 +13,11 @@ class OrderStatus(models.TextChoices):
     PAYMENT_PENDING = "payment_pending", "Payment pending"
     PAYMENT_FAILED = "payment_failed", "Payment failed"
     PROCESSING = "processing", "Processing"
+    DISPATCHED = "dispatched", "Dispatched"
+    IN_TRANSIT = "in_transit", "In transit"
+    DELIVERED = "delivered", "Delivered"
+    DELIVERY_FAILED = "delivery_failed", "Delivery failed"
+    COMPLETED = "completed", "Completed"
     CANCELLED = "cancelled", "Cancelled"
 
 
@@ -26,13 +31,17 @@ _CANCELLABLE_STATUSES = {
 
 class Order(TimeStampedModel):
     """An order confirmed from an approved quotation (FR-ORD). D-09: stays
-    ``payment_pending`` until payment is confirmed (manually for now - Razorpay
-    is Phase 9) before moving to ``processing``. D-07: cancellable while status
-    is any of the above - dispatch tracking (and the point past which only an
-    admin may cancel) is introduced in a later phase. D-05: once an order
-    exists, both sides see the other's organisation **name** only - phone,
-    email, address and other contact details stay permanently hidden and
-    admin-mediated."""
+    ``payment_pending`` until payment is confirmed before moving to
+    ``processing``. D-07: cancellable until dispatch (see
+    ``_CANCELLABLE_STATUSES``) - from Phase 10, ``dispatched`` and later
+    statuses are no longer cancellable; redispatch after a failed delivery
+    returns the order to ``dispatched``, not a cancellable status. D-05: once
+    an order exists, both sides see the other's organisation **name** only -
+    phone, email, address and other contact details stay permanently hidden
+    and admin-mediated; the physical delivery address itself is not modelled
+    yet (the legal delivery-exception list in D-05 is still a separate open
+    item), so Phase 10 tracks shipment status/carrier/tracking reference only,
+    never an address."""
 
     public_id = models.CharField(max_length=20, unique=True, editable=False)
     quotation = models.OneToOneField(Quotation, on_delete=models.PROTECT, related_name="order")

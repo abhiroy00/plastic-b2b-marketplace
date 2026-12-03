@@ -7,6 +7,7 @@ import type {
   AdminQuotation,
   AdminRequirement,
   AdminSellerProfile,
+  AdminShipment,
   AdminUser,
   ChangePasswordRequest,
   ConfirmOtpRequest,
@@ -23,6 +24,7 @@ import type {
   MaterialAttribute,
   MaterialCategory,
   MaterialGrade,
+  Notification,
   Organization,
   OrganizationProfile,
   Paginated,
@@ -38,6 +40,7 @@ import type {
   SellerPayout,
   SellerProfile,
   SellerQuotation,
+  Shipment,
   SubmitQuotationRequest,
   SubmitRequirementRequest,
   UpdateListingRequest,
@@ -77,6 +80,10 @@ export const api = createApi({
     'AdminPayments',
     'AdminPayouts',
     'PlatformSettings',
+    'MyShipments',
+    'SellerShipments',
+    'AdminShipments',
+    'MyNotifications',
   ],
   endpoints: (build) => ({
     getMe: build.query<User, void>({
@@ -559,6 +566,102 @@ export const api = createApi({
       query: (body) => ({ url: '/payments/admin/settings/', method: 'PUT', body }),
       invalidatesTags: ['PlatformSettings'],
     }),
+
+    // Phase 10: dispatch and delivery
+    getMyShipments: build.query<Shipment[], string>({
+      query: (orderId) => `/logistics/mine/orders/${orderId}/shipments/`,
+      providesTags: ['MyShipments'],
+    }),
+    confirmReceipt: build.mutation<CustomerOrder, string>({
+      query: (orderId) => ({
+        url: `/logistics/mine/orders/${orderId}/confirm-receipt/`,
+        method: 'POST',
+      }),
+      invalidatesTags: ['MyOrders', 'MyShipments'],
+    }),
+    getSellerShipments: build.query<Shipment[], string>({
+      query: (orderId) => `/logistics/seller/orders/${orderId}/shipments/`,
+      providesTags: ['SellerShipments'],
+    }),
+    dispatchOrder: build.mutation<
+      Shipment,
+      { orderId: string; carrier_name?: string; tracking_reference?: string }
+    >({
+      query: ({ orderId, ...body }) => ({
+        url: `/logistics/seller/orders/${orderId}/dispatch/`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['SellerOrders', 'SellerShipments'],
+    }),
+    markShipmentInTransit: build.mutation<Shipment, { orderId: string; note?: string }>({
+      query: ({ orderId, note }) => ({
+        url: `/logistics/seller/orders/${orderId}/mark-in-transit/`,
+        method: 'POST',
+        body: { note: note ?? '' },
+      }),
+      invalidatesTags: ['SellerOrders', 'SellerShipments'],
+    }),
+    markShipmentDelivered: build.mutation<Shipment, { orderId: string; note?: string }>({
+      query: ({ orderId, note }) => ({
+        url: `/logistics/seller/orders/${orderId}/mark-delivered/`,
+        method: 'POST',
+        body: { note: note ?? '' },
+      }),
+      invalidatesTags: ['SellerOrders', 'SellerShipments'],
+    }),
+    markShipmentDeliveryFailed: build.mutation<Shipment, { orderId: string; reason: string }>({
+      query: ({ orderId, reason }) => ({
+        url: `/logistics/seller/orders/${orderId}/mark-delivery-failed/`,
+        method: 'POST',
+        body: { reason },
+      }),
+      invalidatesTags: ['SellerOrders', 'SellerShipments'],
+    }),
+    redispatchOrder: build.mutation<
+      Shipment,
+      { orderId: string; carrier_name?: string; tracking_reference?: string }
+    >({
+      query: ({ orderId, ...body }) => ({
+        url: `/logistics/seller/orders/${orderId}/redispatch/`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['SellerOrders', 'SellerShipments'],
+    }),
+    getAdminShipments: build.query<Paginated<AdminShipment>, { status?: string } | void>({
+      query: (params) => ({ url: '/logistics/admin/', params: params ?? {} }),
+      providesTags: ['AdminShipments'],
+    }),
+    getAdminOrderShipments: build.query<AdminShipment[], string>({
+      query: (orderId) => `/logistics/admin/orders/${orderId}/shipments/`,
+      providesTags: ['AdminShipments'],
+    }),
+    adminCompleteOrder: build.mutation<AdminOrder, string>({
+      query: (orderId) => ({
+        url: `/logistics/admin/orders/${orderId}/complete/`,
+        method: 'POST',
+      }),
+      invalidatesTags: ['AdminOrders', 'AdminShipments'],
+    }),
+
+    // Phase 11: in-app notifications (dev-only email alongside, D-16)
+    getMyNotifications: build.query<Paginated<Notification>, { is_read?: boolean } | void>({
+      query: (params) => ({ url: '/notifications/mine/', params: params ?? {} }),
+      providesTags: ['MyNotifications'],
+    }),
+    getMyUnreadNotificationCount: build.query<{ unread_count: number }, void>({
+      query: () => '/notifications/mine/unread-count/',
+      providesTags: ['MyNotifications'],
+    }),
+    markNotificationRead: build.mutation<Notification, string>({
+      query: (id) => ({ url: `/notifications/mine/${id}/read/`, method: 'POST' }),
+      invalidatesTags: ['MyNotifications'],
+    }),
+    markAllNotificationsRead: build.mutation<{ marked: number }, void>({
+      query: () => ({ url: '/notifications/mine/read-all/', method: 'POST' }),
+      invalidatesTags: ['MyNotifications'],
+    }),
   }),
 });
 
@@ -640,4 +743,19 @@ export const {
   useMarkPayoutPaidMutation,
   useGetPlatformSettingsQuery,
   useUpdatePlatformSettingsMutation,
+  useGetMyShipmentsQuery,
+  useConfirmReceiptMutation,
+  useGetSellerShipmentsQuery,
+  useDispatchOrderMutation,
+  useMarkShipmentInTransitMutation,
+  useMarkShipmentDeliveredMutation,
+  useMarkShipmentDeliveryFailedMutation,
+  useRedispatchOrderMutation,
+  useGetAdminShipmentsQuery,
+  useGetAdminOrderShipmentsQuery,
+  useAdminCompleteOrderMutation,
+  useGetMyNotificationsQuery,
+  useGetMyUnreadNotificationCountQuery,
+  useMarkNotificationReadMutation,
+  useMarkAllNotificationsReadMutation,
 } = api;

@@ -1,6 +1,11 @@
 import { Loader2, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
-import { useCancelMyOrderMutation, useGetMyOrdersQuery } from '@/api/api';
+import {
+  useCancelMyOrderMutation,
+  useConfirmReceiptMutation,
+  useGetMyOrdersQuery,
+  useGetMyShipmentsQuery,
+} from '@/api/api';
 import { EmptyState } from '@/components/EmptyState';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -16,13 +21,19 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   payment_pending: 'Payment pending',
   payment_failed: 'Payment failed',
   processing: 'Processing',
+  dispatched: 'Dispatched',
+  in_transit: 'In transit',
+  delivered: 'Delivered',
+  delivery_failed: 'Delivery failed',
+  completed: 'Completed',
   cancelled: 'Cancelled',
 };
 
 const CANCELLABLE: OrderStatus[] = ['confirmed', 'payment_pending', 'payment_failed', 'processing'];
+const TRACKED: OrderStatus[] = ['dispatched', 'in_transit', 'delivered', 'delivery_failed'];
 
 function statusBadgeVariant(status: OrderStatus) {
-  if (status === 'processing') return 'secondary' as const;
+  if (status === 'processing' || status === 'completed') return 'secondary' as const;
   if (status === 'cancelled') return 'outline' as const;
   return 'pending' as const;
 }
@@ -65,6 +76,30 @@ function CancelAction({ orderId }: { orderId: string }) {
   );
 }
 
+function ShipmentTracking({ orderId }: { orderId: string }) {
+  const shipments = useGetMyShipmentsQuery(orderId);
+  const latest = shipments.data?.[0];
+  if (!latest) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      {latest.carrier_name && `${latest.carrier_name} · `}
+      {latest.tracking_reference && `Ref ${latest.tracking_reference}`}
+    </p>
+  );
+}
+
+function ConfirmReceiptAction({ orderId }: { orderId: string }) {
+  const [confirmReceipt, { isLoading, error }] = useConfirmReceiptMutation();
+  return (
+    <div className="space-y-2">
+      {error && <Alert variant="destructive">{getErrorMessage(error)}</Alert>}
+      <Button type="button" size="sm" disabled={isLoading} onClick={() => confirmReceipt(orderId)}>
+        {isLoading && <Loader2 className="animate-spin" />} Confirm receipt
+      </Button>
+    </div>
+  );
+}
+
 function OrderCard({ order }: { order: CustomerOrder }) {
   return (
     <Card>
@@ -84,6 +119,8 @@ function OrderCard({ order }: { order: CustomerOrder }) {
         {order.status === 'cancelled' && order.cancelled_reason && (
           <p className="text-sm text-muted-foreground">Reason: {order.cancelled_reason}</p>
         )}
+        {TRACKED.includes(order.status) && <ShipmentTracking orderId={order.id} />}
+        {order.status === 'delivered' && <ConfirmReceiptAction orderId={order.id} />}
         {CANCELLABLE.includes(order.status) && <CancelAction orderId={order.id} />}
       </CardContent>
     </Card>

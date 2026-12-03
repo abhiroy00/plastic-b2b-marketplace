@@ -62,6 +62,12 @@ class AuditAction:
     INVOICE_GENERATED = "invoice.generated"
     PAYOUT_MARKED_PAID = "payout.marked_paid"  # nosec B105
     PLATFORM_SETTINGS_UPDATED = "platform_settings.updated"
+    SHIPMENT_DISPATCHED = "shipment.dispatched"
+    SHIPMENT_IN_TRANSIT = "shipment.in_transit"
+    SHIPMENT_DELIVERED = "shipment.delivered"
+    SHIPMENT_DELIVERY_FAILED = "shipment.delivery_failed"
+    SHIPMENT_REDISPATCHED = "shipment.redispatched"
+    ORDER_COMPLETED = "order.completed"
 
 
 def client_ip(request) -> str | None:

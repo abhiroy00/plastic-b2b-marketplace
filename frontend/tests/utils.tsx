@@ -29,8 +29,17 @@ export const json = (body: unknown, status = 200) =>
 export const apiError = (status: number, code: string, message: string) =>
   json({ error: { code, message, details: null } }, status);
 
+/** Every portal page polls this from the shared header's notification bell
+ * (Phase 11) - defaulted here so pre-existing tests unrelated to
+ * notifications don't all need to mock it individually; pass the same key in
+ * a test's own handlers to override. */
+const DEFAULT_HANDLERS: Record<string, Handler> = {
+  'GET /notifications/mine/unread-count/': () => json({ unread_count: 0 }),
+};
+
 /** Stub fetch with `"METHOD /path"` handlers. Unhandled calls fail the test loudly. */
 export function mockApi(handlers: Record<string, Handler>) {
+  const merged = { ...DEFAULT_HANDLERS, ...handlers };
   const calls: Request[] = [];
   const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const req =
@@ -39,7 +48,7 @@ export function mockApi(handlers: Record<string, Handler>) {
         : new Request(new URL(String(input), 'http://localhost'), init);
     calls.push(req.clone());
     const path = new URL(req.url).pathname.replace('/api/v1', '');
-    const handler = handlers[`${req.method} ${path}`];
+    const handler = merged[`${req.method} ${path}`];
     if (!handler) throw new Error(`Unmocked request: ${req.method} ${path}`);
     return handler(req);
   });
