@@ -7,7 +7,8 @@ WORKDIR /build
 COPY requirements/base.txt requirements/base.txt
 # Hash-pinned lock file: installation fails if any artefact differs from the lock.
 RUN python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --require-hashes -r requirements/base.txt
+    && /opt/venv/bin/pip install --require-hashes -r requirements/base.txt \
+    && /opt/venv/bin/pip uninstall -y pip
 
 FROM python:3.13-slim-bookworm AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -17,6 +18,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     STATIC_ROOT=/app/staticfiles \
     MEDIA_ROOT=/app/media \
     PRIVATE_MEDIA_ROOT=/app/private_media
+
+# Apply Debian security updates published after the base image was built, and remove pip:
+# nothing installs packages at runtime and its vendored libraries carry their own CVEs.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m pip uninstall -y pip
 
 # Non-root user with a fixed UID so volume ownership is predictable on the host.
 RUN groupadd --system --gid 10001 app \

@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
 
 ## [Unreleased]
 
+### Security
+- Backend image: apply Debian security updates and remove pip from the runtime image (fixes the HIGH findings from the first CI Trivy scan).
+- Edge image: move from `nginx:1.28-alpine` to `nginx:1.30-alpine` and apply Alpine security updates.
+
 ### Added - Phase 0 (requirements and architecture)
 - Product, functional and non-functional requirements; business workflows (Mermaid); open business decision register.
 - System architecture, ADRs, folder structure, ERD and data dictionary, API standards.

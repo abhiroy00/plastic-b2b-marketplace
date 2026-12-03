@@ -3,6 +3,9 @@
 Last updated: 2026-12-02 · Current phase: **Phase 0 and Phase 1 finished locally. Phase 2 NOT started - awaiting instruction.**
 Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (named blocker) · NOT RUN (written but never executed).
 
+## CI first run (2026-12-03)
+Remote: `abhiroy00/plastic-b2b-marketplace`; `main` and `develop` pushed. Backend and Frontend CI jobs passed; Infrastructure **FAILED** on the backend image Trivy scan. Fixed locally on `fix/image-vulnerabilities` (**not pushed**) and verified with Docker: both image scans, Gitleaks, compose config, `nginx -t`, deploy check, non-root backend, shell syntax and cfn-lint pass. **Still FAILING:** Trivy config scan (DS-0002 edge image runs as root; AWS-0095 SNS topic unencrypted; AWS-0132 backup bucket without customer-managed key) - decision pending. **Open:** the repository is public and must be made private. The Phase 1 table below predates this run.
+
 ## Phase summary
 | Phase | Status |
 |---|---|
@@ -44,7 +47,7 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
 - Performance baseline: **NOT RUN** (needs Linux/Gunicorn; Locust scenario is in `backend/locust/`).
 
 ## Versions (pinned)
-Python 3.13.15 · Django 5.2.19 · DRF 3.18.3 · simplejwt (see lock) · Celery 5.7.0 · redis-py 8.2.0 · psycopg 3.3.9 · gunicorn 27.0.1 · drf-spectacular 0.30.0 · Pillow 13.0.0 · ReportLab 5.1.3 · pytest 9.2.0 · Ruff 0.17.6 · Locust 2.48.0 · Node 24.19.0 · React 19.3.1 · TypeScript 6.0.3 · Vite 8.4.1 · Tailwind 4.3.5 · Redux Toolkit 2.16.0 · RTK Query (bundled) · React Router 7.18.7 · RHF 7.92.0 · Zod 4.6.7 · TanStack Table 8.21.3 · Vitest 5.1.2 · Playwright 1.65.2 · ESLint 10.16.0 · PostgreSQL image 16-alpine · Redis image 7-alpine · Nginx 1.28-alpine. Exact hashes: `backend/requirements/*.txt`, `frontend/package-lock.json`.
+Python 3.13.15 · Django 5.2.19 · DRF 3.18.3 · simplejwt (see lock) · Celery 5.7.0 · redis-py 8.2.0 · psycopg 3.3.9 · gunicorn 27.0.1 · drf-spectacular 0.30.0 · Pillow 13.0.0 · ReportLab 5.1.3 · pytest 9.2.0 · Ruff 0.17.6 · Locust 2.48.0 · Node 24.19.0 · React 19.3.1 · TypeScript 6.0.3 · Vite 8.4.1 · Tailwind 4.3.5 · Redux Toolkit 2.16.0 · RTK Query (bundled) · React Router 7.18.7 · RHF 7.92.0 · Zod 4.6.7 · TanStack Table 8.21.3 · Vitest 5.1.2 · Playwright 1.65.2 · ESLint 10.16.0 · PostgreSQL image 16-alpine · Redis image 7-alpine · Nginx 1.30-alpine. Exact hashes: `backend/requirements/*.txt`, `frontend/package-lock.json`.
 
 ## Blockers
 1. **GitHub**: `gh` not installed / not authenticated (exact commands above). Also decide org vs personal account (D-20).

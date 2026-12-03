@@ -9,7 +9,9 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-FROM nginx:1.28-alpine AS runtime
+FROM nginx:1.30-alpine AS runtime
+# Apply Alpine security updates published after the base image was built.
+RUN apk upgrade --no-cache
 # Remove the default site; our templates are rendered by the stock envsubst entrypoint.
 RUN rm -f /etc/nginx/conf.d/default.conf
 COPY infrastructure/nginx/nginx.conf /etc/nginx/nginx.conf
