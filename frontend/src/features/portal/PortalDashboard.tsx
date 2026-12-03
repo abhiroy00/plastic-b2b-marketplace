@@ -69,7 +69,7 @@ export default function PortalDashboard({ portal }: { portal: PortalKey }) {
                 <dt className="text-muted-foreground">Email</dt>
                 <dd className="break-all">{user.email}</dd>
                 <dt className="text-muted-foreground">Email verified</dt>
-                <dd>{user.email_verified ? 'Yes' : 'Not yet (verification arrives in Phase 2)'}</dd>
+                <dd>{user.email_verified ? 'Yes' : 'Not yet'}</dd>
               </dl>
             ) : (
               <Skeleton className="h-24 w-full" />
@@ -129,7 +129,7 @@ export default function PortalDashboard({ portal }: { portal: PortalKey }) {
                 <EmptyState
                   icon={Building2}
                   title="No organisations yet"
-                  description="Organisation and company profile management arrives in Phase 2."
+                  description="You don't belong to any organisation yet."
                 />
               }
             />

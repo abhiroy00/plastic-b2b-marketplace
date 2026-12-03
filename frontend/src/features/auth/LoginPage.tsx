@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { z } from 'zod';
 import { useLoginMutation } from '@/api/api';
 import { PageLoader } from '@/components/PageLoader';
@@ -59,7 +59,15 @@ export default function LoginPage() {
           )}
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="password">Password</Label>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="password">Password</Label>
+            <Link
+              to="/forgot-password"
+              className="text-xs font-medium text-primary hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <Input
             id="password"
             type="password"
@@ -78,8 +86,11 @@ export default function LoginPage() {
           {isLoading && <Loader2 className="animate-spin" />} Sign in
         </Button>
       </form>
-      <p className="mt-6 text-xs text-muted-foreground">
-        Registration, email OTP and password reset are delivered in Phase 2.
+      <p className="mt-6 text-sm text-muted-foreground">
+        New to the marketplace?{' '}
+        <Link to="/register" className="font-medium text-primary hover:underline">
+          Create an account
+        </Link>
       </p>
     </div>
   );

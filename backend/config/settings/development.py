@@ -5,6 +5,9 @@ DEBUG = env_bool("DJANGO_DEBUG", True)
 ALLOWED_HOSTS = ["*"] if DEBUG else ALLOWED_HOSTS
 API_DOCS_PUBLIC = True
 ADMIN_ENABLED = True
+# Off by default: most local setups have no ClamAV daemon. Set MALWARE_SCAN_ENABLED=true
+# once one is running (e.g. via Docker) to exercise real scanning locally.
+MALWARE_SCAN_ENABLED = env_bool("MALWARE_SCAN_ENABLED", False)
 
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", "http://localhost:5173")

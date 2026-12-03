@@ -8,6 +8,14 @@ urlpatterns = [
     path("api/v1/", include("apps.core.urls")),
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/organizations/", include("apps.organizations.urls")),
+    path("api/v1/sellers/", include("apps.sellers.urls")),
+    path("api/v1/catalog/", include("apps.catalog.urls")),
+    path("api/v1/listings/", include("apps.inventory.urls")),
+    path("api/v1/requirements/", include("apps.requirements.urls")),
+    path("api/v1/assignments/", include("apps.assignments.urls")),
+    path("api/v1/quotations/", include("apps.quotations.urls")),
+    path("api/v1/orders/", include("apps.orders.urls")),
+    path("api/v1/payments/", include("apps.payments.urls")),
     path("metrics", metrics_view, name="metrics"),  # internal only; blocked at Nginx
 ]
 

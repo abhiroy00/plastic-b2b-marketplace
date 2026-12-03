@@ -1,15 +1,91 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
-import type { LoginRequest, Organization, Paginated, User } from '@/types/api';
+import type {
+  AdminAssignment,
+  AdminListing,
+  AdminOrder,
+  AdminPayment,
+  AdminQuotation,
+  AdminRequirement,
+  AdminSellerProfile,
+  AdminUser,
+  ChangePasswordRequest,
+  ConfirmOtpRequest,
+  CreateListingRequest,
+  CustomerOrder,
+  CustomerQuotation,
+  Detail,
+  EligibleSeller,
+  InventoryTransaction,
+  KycDocumentType,
+  ListingBrowseItem,
+  ListingFilters,
+  LoginRequest,
+  MaterialAttribute,
+  MaterialCategory,
+  MaterialGrade,
+  Organization,
+  OrganizationProfile,
+  Paginated,
+  Payment,
+  PasswordResetConfirmInput,
+  PasswordResetRequestInput,
+  PlatformSettings,
+  RegisterRequest,
+  Requirement,
+  SellerAssignment,
+  SellerListing,
+  SellerOrder,
+  SellerPayout,
+  SellerProfile,
+  SellerQuotation,
+  SubmitQuotationRequest,
+  SubmitRequirementRequest,
+  UpdateListingRequest,
+  UpdateMeRequest,
+  User,
+} from '@/types/api';
 import { baseQueryWithReauth } from './baseQuery';
 
 export const api = createApi({
   reducerPath: 'api',
   baseQuery: baseQueryWithReauth,
-  tagTypes: ['Me', 'Organizations'],
+  tagTypes: [
+    'Me',
+    'Organizations',
+    'OrganizationProfile',
+    'AdminUsers',
+    'SellerProfile',
+    'AdminSellers',
+    'MaterialCategories',
+    'MaterialAttributes',
+    'MaterialGrades',
+    'ListingBrowse',
+    'MyListings',
+    'MyListingInventory',
+    'AdminListings',
+    'MyRequirements',
+    'AdminRequirements',
+    'MyAssignments',
+    'AdminAssignments',
+    'MyQuotations',
+    'AdminQuotations',
+    'CustomerQuotations',
+    'MyOrders',
+    'SellerOrders',
+    'AdminOrders',
+    'MyPayment',
+    'AdminPayments',
+    'AdminPayouts',
+    'PlatformSettings',
+  ],
   endpoints: (build) => ({
     getMe: build.query<User, void>({
       query: () => '/auth/me/',
       providesTags: ['Me'],
+    }),
+    updateMe: build.mutation<User, UpdateMeRequest>({
+      query: (body) => ({ url: '/auth/me/', method: 'PATCH', body }),
+      invalidatesTags: ['Me'],
     }),
     login: build.mutation<User, LoginRequest>({
       query: (body) => ({ url: '/auth/login/', method: 'POST', body }),
@@ -18,11 +94,550 @@ export const api = createApi({
     logout: build.mutation<void, void>({
       query: () => ({ url: '/auth/logout/', method: 'POST' }),
     }),
+    register: build.mutation<User, RegisterRequest>({
+      query: (body) => ({ url: '/auth/register/', method: 'POST', body }),
+      invalidatesTags: ['Me'],
+    }),
+    requestEmailVerification: build.mutation<Detail, void>({
+      query: () => ({ url: '/auth/email/verify/request/', method: 'POST' }),
+    }),
+    confirmEmailVerification: build.mutation<User, ConfirmOtpRequest>({
+      query: (body) => ({ url: '/auth/email/verify/confirm/', method: 'POST', body }),
+      invalidatesTags: ['Me'],
+    }),
+    requestPasswordReset: build.mutation<Detail, PasswordResetRequestInput>({
+      query: (body) => ({ url: '/auth/password/reset/request/', method: 'POST', body }),
+    }),
+    confirmPasswordReset: build.mutation<Detail, PasswordResetConfirmInput>({
+      query: (body) => ({ url: '/auth/password/reset/confirm/', method: 'POST', body }),
+    }),
+    changePassword: build.mutation<Detail, ChangePasswordRequest>({
+      query: (body) => ({ url: '/auth/password/change/', method: 'POST', body }),
+    }),
     getOrganizations: build.query<Paginated<Organization>, { page?: number } | void>({
       query: (params) => ({ url: '/organizations/', params: params ?? {} }),
       providesTags: ['Organizations'],
     }),
+    getOrganizationProfile: build.query<OrganizationProfile, string>({
+      query: (orgId) => `/organizations/${orgId}/profile/`,
+      providesTags: ['OrganizationProfile'],
+    }),
+    updateOrganizationProfile: build.mutation<
+      OrganizationProfile,
+      { orgId: string; data: Partial<OrganizationProfile> }
+    >({
+      query: ({ orgId, data }) => ({
+        url: `/organizations/${orgId}/profile/`,
+        method: 'PUT',
+        body: data,
+      }),
+      invalidatesTags: ['OrganizationProfile'],
+    }),
+    getAdminUsers: build.query<Paginated<AdminUser>, { role?: string; page?: number } | void>({
+      query: (params) => ({ url: '/auth/admin/users/', params: params ?? {} }),
+      providesTags: ['AdminUsers'],
+    }),
+    getSellerProfile: build.query<SellerProfile, void>({
+      query: () => '/sellers/me/',
+      providesTags: ['SellerProfile'],
+    }),
+    uploadKycDocument: build.mutation<
+      SellerProfile,
+      { document_type: KycDocumentType; file: File }
+    >({
+      query: ({ document_type, file }) => {
+        const body = new FormData();
+        body.append('document_type', document_type);
+        body.append('file', file);
+        return { url: '/sellers/me/documents/', method: 'POST', body };
+      },
+      invalidatesTags: ['SellerProfile'],
+    }),
+    getAdminSellers: build.query<
+      Paginated<AdminSellerProfile>,
+      { status?: string; page?: number } | void
+    >({
+      query: (params) => ({ url: '/sellers/admin/', params: params ?? {} }),
+      providesTags: ['AdminSellers'],
+    }),
+    getAdminSellerDetail: build.query<AdminSellerProfile, string>({
+      query: (organizationId) => `/sellers/admin/${organizationId}/`,
+      providesTags: ['AdminSellers'],
+    }),
+    approveSeller: build.mutation<AdminSellerProfile, string>({
+      query: (organizationId) => ({
+        url: `/sellers/admin/${organizationId}/approve/`,
+        method: 'POST',
+      }),
+      invalidatesTags: ['AdminSellers'],
+    }),
+    rejectSeller: build.mutation<AdminSellerProfile, { organizationId: string; reason: string }>({
+      query: ({ organizationId, reason }) => ({
+        url: `/sellers/admin/${organizationId}/reject/`,
+        method: 'POST',
+        body: { reason },
+      }),
+      invalidatesTags: ['AdminSellers'],
+    }),
+    requestSellerResubmission: build.mutation<
+      AdminSellerProfile,
+      { organizationId: string; reason: string }
+    >({
+      query: ({ organizationId, reason }) => ({
+        url: `/sellers/admin/${organizationId}/request-resubmission/`,
+        method: 'POST',
+        body: { reason },
+      }),
+      invalidatesTags: ['AdminSellers'],
+    }),
+    suspendSeller: build.mutation<AdminSellerProfile, { organizationId: string; reason: string }>({
+      query: ({ organizationId, reason }) => ({
+        url: `/sellers/admin/${organizationId}/suspend/`,
+        method: 'POST',
+        body: { reason },
+      }),
+      invalidatesTags: ['AdminSellers'],
+    }),
+    reinstateSeller: build.mutation<AdminSellerProfile, string>({
+      query: (organizationId) => ({
+        url: `/sellers/admin/${organizationId}/reinstate/`,
+        method: 'POST',
+      }),
+      invalidatesTags: ['AdminSellers'],
+    }),
+
+    // Phase 4: catalog
+    getMaterialCategories: build.query<Paginated<MaterialCategory>, void>({
+      query: () => '/catalog/categories/',
+      providesTags: ['MaterialCategories'],
+    }),
+    createMaterialCategory: build.mutation<
+      MaterialCategory,
+      { name: string; description?: string }
+    >({
+      query: (body) => ({ url: '/catalog/categories/', method: 'POST', body }),
+      invalidatesTags: ['MaterialCategories'],
+    }),
+    getMaterialAttributes: build.query<Paginated<MaterialAttribute>, void>({
+      query: () => '/catalog/attributes/',
+      providesTags: ['MaterialAttributes'],
+    }),
+    createMaterialAttribute: build.mutation<
+      MaterialAttribute,
+      { name: string; category?: string | null; unit?: string; data_type: string }
+    >({
+      query: (body) => ({ url: '/catalog/attributes/', method: 'POST', body }),
+      invalidatesTags: ['MaterialAttributes'],
+    }),
+    getMaterialGrades: build.query<Paginated<MaterialGrade>, { category?: string } | void>({
+      query: (params) => ({ url: '/catalog/grades/', params: params ?? {} }),
+      providesTags: ['MaterialGrades'],
+    }),
+    createMaterialGrade: build.mutation<
+      MaterialGrade,
+      { category: string; name: string; code?: string; description?: string }
+    >({
+      query: (body) => ({ url: '/catalog/grades/', method: 'POST', body }),
+      invalidatesTags: ['MaterialGrades'],
+    }),
+    setGradeSpecification: build.mutation<
+      MaterialGrade,
+      { gradeId: string; attribute: string; value: string }
+    >({
+      query: ({ gradeId, attribute, value }) => ({
+        url: `/catalog/grades/${gradeId}/specifications/`,
+        method: 'POST',
+        body: { attribute, value },
+      }),
+      invalidatesTags: ['MaterialGrades'],
+    }),
+    uploadGradeDocuments: build.mutation<
+      MaterialGrade,
+      { gradeId: string; tds_file?: File; sds_file?: File }
+    >({
+      query: ({ gradeId, tds_file, sds_file }) => {
+        const body = new FormData();
+        if (tds_file) body.append('tds_file', tds_file);
+        if (sds_file) body.append('sds_file', sds_file);
+        return { url: `/catalog/grades/${gradeId}/documents/`, method: 'POST', body };
+      },
+      invalidatesTags: ['MaterialGrades'],
+    }),
+
+    // Phase 4: listings browse (customer/any authenticated role)
+    getListings: build.query<Paginated<ListingBrowseItem>, ListingFilters | void>({
+      query: (params) => ({ url: '/listings/', params: params ?? {} }),
+      providesTags: ['ListingBrowse'],
+    }),
+
+    // Phase 4: seller's own listings
+    getMyListings: build.query<Paginated<SellerListing>, void>({
+      query: () => '/listings/mine/',
+      providesTags: ['MyListings'],
+    }),
+    createMyListing: build.mutation<SellerListing, CreateListingRequest>({
+      query: (body) => ({ url: '/listings/mine/', method: 'POST', body }),
+      invalidatesTags: ['MyListings'],
+    }),
+    updateMyListing: build.mutation<SellerListing, { id: string; data: UpdateListingRequest }>({
+      query: ({ id, data }) => ({ url: `/listings/mine/${id}/`, method: 'PATCH', body: data }),
+      invalidatesTags: ['MyListings'],
+    }),
+    activateMyListing: build.mutation<SellerListing, string>({
+      query: (id) => ({ url: `/listings/mine/${id}/activate/`, method: 'POST' }),
+      invalidatesTags: ['MyListings'],
+    }),
+    deactivateMyListing: build.mutation<SellerListing, string>({
+      query: (id) => ({ url: `/listings/mine/${id}/deactivate/`, method: 'POST' }),
+      invalidatesTags: ['MyListings'],
+    }),
+    getMyListingInventory: build.query<Paginated<InventoryTransaction>, string>({
+      query: (id) => `/listings/mine/${id}/inventory/`,
+      providesTags: ['MyListingInventory'],
+    }),
+    adjustMyListingInventory: build.mutation<
+      InventoryTransaction,
+      { id: string; change_kg: string; transaction_type: 'restock' | 'adjustment'; note?: string }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/listings/mine/${id}/inventory/`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['MyListingInventory', 'MyListings'],
+    }),
+
+    // Phase 4: admin listing approval
+    getAdminListings: build.query<Paginated<AdminListing>, { status?: string } | void>({
+      query: (params) => ({ url: '/listings/admin/', params: params ?? {} }),
+      providesTags: ['AdminListings'],
+    }),
+    approveListing: build.mutation<AdminListing, string>({
+      query: (id) => ({ url: `/listings/admin/${id}/approve/`, method: 'POST' }),
+      invalidatesTags: ['AdminListings', 'ListingBrowse'],
+    }),
+    rejectListing: build.mutation<AdminListing, { id: string; reason: string }>({
+      query: ({ id, reason }) => ({
+        url: `/listings/admin/${id}/reject/`,
+        method: 'POST',
+        body: { reason },
+      }),
+      invalidatesTags: ['AdminListings', 'ListingBrowse'],
+    }),
+
+    // Phase 5: customer requirements (RFQ)
+    getMyRequirements: build.query<Requirement[], void>({
+      query: () => '/requirements/mine/',
+      providesTags: ['MyRequirements'],
+    }),
+    submitRequirement: build.mutation<Requirement, SubmitRequirementRequest>({
+      query: (body) => ({ url: '/requirements/mine/', method: 'POST', body }),
+      invalidatesTags: ['MyRequirements'],
+    }),
+    cancelMyRequirement: build.mutation<Requirement, { id: string; reason: string }>({
+      query: ({ id, reason }) => ({
+        url: `/requirements/mine/${id}/cancel/`,
+        method: 'POST',
+        body: { reason },
+      }),
+      invalidatesTags: ['MyRequirements'],
+    }),
+
+    // Phase 5: admin RFQ review
+    getAdminRequirements: build.query<
+      Paginated<AdminRequirement>,
+      { status?: string; is_escalated?: boolean } | void
+    >({
+      query: (params) => ({ url: '/requirements/admin/', params: params ?? {} }),
+      providesTags: ['AdminRequirements'],
+    }),
+    cancelAdminRequirement: build.mutation<AdminRequirement, { id: string; reason: string }>({
+      query: ({ id, reason }) => ({
+        url: `/requirements/admin/${id}/cancel/`,
+        method: 'POST',
+        body: { reason },
+      }),
+      invalidatesTags: ['AdminRequirements'],
+    }),
+    escalateRequirement: build.mutation<AdminRequirement, { id: string; note: string }>({
+      query: ({ id, note }) => ({
+        url: `/requirements/admin/${id}/escalate/`,
+        method: 'POST',
+        body: { note },
+      }),
+      invalidatesTags: ['AdminRequirements'],
+    }),
+
+    // Phase 5: admin seller assignment
+    getEligibleSellers: build.query<EligibleSeller[], string>({
+      query: (requirementId) =>
+        `/assignments/admin/requirements/${requirementId}/eligible-sellers/`,
+    }),
+    assignSellers: build.mutation<
+      AdminAssignment[],
+      { requirementId: string; sellerProfileIds: string[] }
+    >({
+      query: ({ requirementId, sellerProfileIds }) => ({
+        url: `/assignments/admin/requirements/${requirementId}/assign/`,
+        method: 'POST',
+        body: { seller_profile_ids: sellerProfileIds },
+      }),
+      invalidatesTags: ['AdminRequirements', 'AdminAssignments'],
+    }),
+    getAdminAssignments: build.query<Paginated<AdminAssignment>, { requirement?: string } | void>({
+      query: (params) => ({ url: '/assignments/admin/', params: params ?? {} }),
+      providesTags: ['AdminAssignments'],
+    }),
+
+    // Phase 5: seller's own assignments
+    getMyAssignments: build.query<Paginated<SellerAssignment>, void>({
+      query: () => '/assignments/mine/',
+      providesTags: ['MyAssignments'],
+    }),
+    acceptAssignment: build.mutation<SellerAssignment, string>({
+      query: (id) => ({ url: `/assignments/mine/${id}/accept/`, method: 'POST' }),
+      invalidatesTags: ['MyAssignments'],
+    }),
+    rejectAssignment: build.mutation<SellerAssignment, { id: string; reason: string }>({
+      query: ({ id, reason }) => ({
+        url: `/assignments/mine/${id}/reject/`,
+        method: 'POST',
+        body: { reason },
+      }),
+      invalidatesTags: ['MyAssignments'],
+    }),
+
+    // Phase 7: seller's own quotations
+    getMyQuotations: build.query<Paginated<SellerQuotation>, void>({
+      query: () => '/quotations/mine/',
+      providesTags: ['MyQuotations'],
+    }),
+    submitQuotation: build.mutation<
+      SellerQuotation,
+      { assignmentId: string; data: SubmitQuotationRequest }
+    >({
+      query: ({ assignmentId, data }) => ({
+        url: `/quotations/mine/assignments/${assignmentId}/submit/`,
+        method: 'POST',
+        body: data,
+      }),
+      invalidatesTags: ['MyQuotations', 'AdminQuotations'],
+    }),
+
+    // Phase 7: admin quotation review
+    getAdminQuotations: build.query<
+      Paginated<AdminQuotation>,
+      { status?: string; requirement?: string } | void
+    >({
+      query: (params) => ({ url: '/quotations/admin/', params: params ?? {} }),
+      providesTags: ['AdminQuotations'],
+    }),
+    requestQuotationRevision: build.mutation<AdminQuotation, { id: string; note: string }>({
+      query: ({ id, note }) => ({
+        url: `/quotations/admin/${id}/request-revision/`,
+        method: 'POST',
+        body: { note },
+      }),
+      invalidatesTags: ['AdminQuotations', 'MyQuotations'],
+    }),
+    shareQuotation: build.mutation<AdminQuotation, string>({
+      query: (id) => ({ url: `/quotations/admin/${id}/share/`, method: 'POST' }),
+      invalidatesTags: ['AdminQuotations', 'CustomerQuotations'],
+    }),
+
+    // Phase 7: customer compare/approve
+    getCustomerQuotations: build.query<
+      Paginated<CustomerQuotation>,
+      { requirement?: string } | void
+    >({
+      query: (params) => ({ url: '/quotations/customer/', params: params ?? {} }),
+      providesTags: ['CustomerQuotations'],
+    }),
+    approveQuotation: build.mutation<CustomerQuotation, string>({
+      query: (id) => ({ url: `/quotations/customer/${id}/approve/`, method: 'POST' }),
+      invalidatesTags: ['CustomerQuotations'],
+    }),
+    rejectQuotation: build.mutation<CustomerQuotation, { id: string; reason: string }>({
+      query: ({ id, reason }) => ({
+        url: `/quotations/customer/${id}/reject/`,
+        method: 'POST',
+        body: { reason },
+      }),
+      invalidatesTags: ['CustomerQuotations'],
+    }),
+
+    // Phase 8: customer's own orders
+    getMyOrders: build.query<Paginated<CustomerOrder>, void>({
+      query: () => '/orders/mine/',
+      providesTags: ['MyOrders'],
+    }),
+    cancelMyOrder: build.mutation<CustomerOrder, { id: string; reason: string }>({
+      query: ({ id, reason }) => ({
+        url: `/orders/mine/${id}/cancel/`,
+        method: 'POST',
+        body: { reason },
+      }),
+      invalidatesTags: ['MyOrders'],
+    }),
+
+    // Phase 8: seller's own orders (read-only this phase)
+    getSellerOrders: build.query<Paginated<SellerOrder>, void>({
+      query: () => '/orders/seller/',
+      providesTags: ['SellerOrders'],
+    }),
+
+    // Phase 8: admin order management
+    getAdminOrders: build.query<Paginated<AdminOrder>, { status?: string } | void>({
+      query: (params) => ({ url: '/orders/admin/', params: params ?? {} }),
+      providesTags: ['AdminOrders'],
+    }),
+    cancelAdminOrder: build.mutation<AdminOrder, { id: string; reason: string }>({
+      query: ({ id, reason }) => ({
+        url: `/orders/admin/${id}/cancel/`,
+        method: 'POST',
+        body: { reason },
+      }),
+      invalidatesTags: ['AdminOrders'],
+    }),
+    confirmOrderPayment: build.mutation<AdminOrder, string>({
+      query: (id) => ({ url: `/orders/admin/${id}/confirm-payment/`, method: 'POST' }),
+      invalidatesTags: ['AdminOrders'],
+    }),
+    failOrderPayment: build.mutation<AdminOrder, { id: string; reason: string }>({
+      query: ({ id, reason }) => ({
+        url: `/orders/admin/${id}/fail-payment/`,
+        method: 'POST',
+        body: { reason },
+      }),
+      invalidatesTags: ['AdminOrders'],
+    }),
+    retryOrderPayment: build.mutation<AdminOrder, string>({
+      query: (id) => ({ url: `/orders/admin/${id}/retry-payment/`, method: 'POST' }),
+      invalidatesTags: ['AdminOrders'],
+    }),
+
+    // Phase 9: customer's own payment on an order (D-03: platform collects via
+    // Razorpay; dev stub when no real credentials are configured)
+    createPaymentOrder: build.mutation<Payment, string>({
+      query: (orderId) => ({ url: `/payments/mine/orders/${orderId}/create/`, method: 'POST' }),
+      invalidatesTags: ['MyOrders', 'MyPayment'],
+    }),
+    confirmPayment: build.mutation<
+      Payment,
+      { orderId: string; razorpay_payment_id: string; razorpay_signature?: string }
+    >({
+      query: ({ orderId, ...body }) => ({
+        url: `/payments/mine/orders/${orderId}/confirm/`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['MyOrders', 'MyPayment'],
+    }),
+
+    // Phase 9: admin payments, payouts and platform GST/commission settings
+    getAdminPayments: build.query<Paginated<AdminPayment>, { status?: string } | void>({
+      query: (params) => ({ url: '/payments/admin/', params: params ?? {} }),
+      providesTags: ['AdminPayments'],
+    }),
+    getAdminPayouts: build.query<Paginated<SellerPayout>, { status?: string } | void>({
+      query: (params) => ({ url: '/payments/admin/payouts/', params: params ?? {} }),
+      providesTags: ['AdminPayouts'],
+    }),
+    markPayoutPaid: build.mutation<SellerPayout, { id: string; note?: string }>({
+      query: ({ id, note }) => ({
+        url: `/payments/admin/payouts/${id}/mark-paid/`,
+        method: 'POST',
+        body: { note: note ?? '' },
+      }),
+      invalidatesTags: ['AdminPayouts'],
+    }),
+    getPlatformSettings: build.query<PlatformSettings, void>({
+      query: () => '/payments/admin/settings/',
+      providesTags: ['PlatformSettings'],
+    }),
+    updatePlatformSettings: build.mutation<PlatformSettings, PlatformSettings>({
+      query: (body) => ({ url: '/payments/admin/settings/', method: 'PUT', body }),
+      invalidatesTags: ['PlatformSettings'],
+    }),
   }),
 });
 
-export const { useGetMeQuery, useLoginMutation, useLogoutMutation, useGetOrganizationsQuery } = api;
+export const {
+  useGetMeQuery,
+  useUpdateMeMutation,
+  useLoginMutation,
+  useLogoutMutation,
+  useRegisterMutation,
+  useRequestEmailVerificationMutation,
+  useConfirmEmailVerificationMutation,
+  useRequestPasswordResetMutation,
+  useConfirmPasswordResetMutation,
+  useChangePasswordMutation,
+  useGetOrganizationsQuery,
+  useGetOrganizationProfileQuery,
+  useUpdateOrganizationProfileMutation,
+  useGetAdminUsersQuery,
+  useGetSellerProfileQuery,
+  useUploadKycDocumentMutation,
+  useGetAdminSellersQuery,
+  useGetAdminSellerDetailQuery,
+  useApproveSellerMutation,
+  useRejectSellerMutation,
+  useRequestSellerResubmissionMutation,
+  useSuspendSellerMutation,
+  useReinstateSellerMutation,
+  useGetMaterialCategoriesQuery,
+  useCreateMaterialCategoryMutation,
+  useGetMaterialAttributesQuery,
+  useCreateMaterialAttributeMutation,
+  useGetMaterialGradesQuery,
+  useCreateMaterialGradeMutation,
+  useSetGradeSpecificationMutation,
+  useUploadGradeDocumentsMutation,
+  useGetListingsQuery,
+  useGetMyListingsQuery,
+  useCreateMyListingMutation,
+  useUpdateMyListingMutation,
+  useActivateMyListingMutation,
+  useDeactivateMyListingMutation,
+  useGetMyListingInventoryQuery,
+  useAdjustMyListingInventoryMutation,
+  useGetAdminListingsQuery,
+  useApproveListingMutation,
+  useRejectListingMutation,
+  useGetMyRequirementsQuery,
+  useSubmitRequirementMutation,
+  useCancelMyRequirementMutation,
+  useGetAdminRequirementsQuery,
+  useCancelAdminRequirementMutation,
+  useEscalateRequirementMutation,
+  useGetEligibleSellersQuery,
+  useAssignSellersMutation,
+  useGetAdminAssignmentsQuery,
+  useGetMyAssignmentsQuery,
+  useAcceptAssignmentMutation,
+  useRejectAssignmentMutation,
+  useGetMyQuotationsQuery,
+  useSubmitQuotationMutation,
+  useGetAdminQuotationsQuery,
+  useRequestQuotationRevisionMutation,
+  useShareQuotationMutation,
+  useGetCustomerQuotationsQuery,
+  useApproveQuotationMutation,
+  useRejectQuotationMutation,
+  useGetMyOrdersQuery,
+  useCancelMyOrderMutation,
+  useGetSellerOrdersQuery,
+  useGetAdminOrdersQuery,
+  useCancelAdminOrderMutation,
+  useConfirmOrderPaymentMutation,
+  useFailOrderPaymentMutation,
+  useRetryOrderPaymentMutation,
+  useCreatePaymentOrderMutation,
+  useConfirmPaymentMutation,
+  useGetAdminPaymentsQuery,
+  useGetAdminPayoutsQuery,
+  useMarkPayoutPaidMutation,
+  useGetPlatformSettingsQuery,
+  useUpdatePlatformSettingsMutation,
+} = api;

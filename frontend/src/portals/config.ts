@@ -54,6 +54,12 @@ const pending = (label: string, icon: LucideIcon, phase: number): NavItem => ({
   status: 'pending',
   phase,
 });
+const available = (label: string, icon: LucideIcon, path: string): NavItem => ({
+  label,
+  path,
+  icon,
+  status: 'available',
+});
 
 export const PORTALS: Record<PortalKey, PortalConfig> = {
   customer: {
@@ -64,12 +70,12 @@ export const PORTALS: Record<PortalKey, PortalConfig> = {
     tagline: 'Source plastic raw materials from verified sellers',
     nav: [
       dash,
-      pending('Profile & company', Building2, 2),
-      pending('Materials & sellers', PackageSearch, 4),
-      pending('My RFQs', ClipboardList, 5),
-      pending('Quotations', FileText, 7),
-      pending('Orders', ShoppingCart, 8),
-      pending('Payments & invoices', Receipt, 9),
+      available('Profile & company', Building2, 'profile'),
+      available('Materials & sellers', PackageSearch, 'materials-sellers'),
+      available('My RFQs', ClipboardList, 'my-rfqs'),
+      available('Quotations', FileText, 'quotations'),
+      available('Orders', ShoppingCart, 'orders'),
+      available('Payments & invoices', Receipt, 'payments-invoices'),
       pending('Notifications', Bell, 11),
       pending('Support & reviews', LifeBuoy, 12),
     ],
@@ -82,11 +88,12 @@ export const PORTALS: Record<PortalKey, PortalConfig> = {
     tagline: 'Manage listings, requests, quotations and orders',
     nav: [
       dash,
-      pending('Business verification', ShieldCheck, 3),
-      pending('Product listings', Package, 4),
-      pending('Customer requests', ClipboardList, 5),
-      pending('Quotations', FileText, 7),
-      pending('Orders & dispatch', Truck, 8),
+      available('Business profile', Building2, 'profile'),
+      available('Business verification', ShieldCheck, 'business-verification'),
+      available('Product listings', Package, 'product-listings'),
+      available('Customer requests', ClipboardList, 'customer-requests'),
+      available('Quotations', FileText, 'quotations'),
+      available('Orders & dispatch', Truck, 'orders'),
       pending('Notifications', Bell, 11),
       pending('Sales reports', BarChart3, 13),
     ],
@@ -99,16 +106,18 @@ export const PORTALS: Record<PortalKey, PortalConfig> = {
     tagline: 'Central control of the marketplace',
     nav: [
       dash,
-      pending('Customers', Users, 2),
-      pending('Sellers & KYC', Store, 3),
-      pending('Catalog', Package, 4),
-      pending('RFQs & assignment', ClipboardList, 5),
-      pending('Quotations', FileText, 7),
-      pending('Orders', ShoppingCart, 8),
-      pending('Payments & commission', CreditCard, 9),
+      available('Customers', Users, 'customers'),
+      available('Sellers & KYC', Store, 'sellers-kyc'),
+      available('Catalog', Package, 'catalog'),
+      available('RFQs & assignment', ClipboardList, 'rfqs-assignment'),
+      available('Quotations', FileText, 'quotations'),
+      available('Orders', ShoppingCart, 'orders'),
+      available('Payments & commission', CreditCard, 'payments-commission'),
       pending('Complaints & disputes', LifeBuoy, 12),
       pending('Analytics', BarChart3, 13),
-      pending('Roles & permissions', UserCog, 2),
+      // Deferred per open decision D-12: a single super_admin role is used until a
+      // second admin role is actually needed.
+      pending('Roles & permissions', UserCog, 13),
       pending('Audit logs', ScrollText, 13),
       pending('Platform settings', Settings, 13),
     ],

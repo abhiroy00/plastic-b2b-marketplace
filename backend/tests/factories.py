@@ -3,6 +3,12 @@
 import factory
 
 from apps.accounts.models import Role, User
+from apps.catalog.models import (
+    AttributeDataType,
+    MaterialAttribute,
+    MaterialCategory,
+    MaterialGrade,
+)
 from apps.organizations.models import Organization, OrganizationType
 
 TEST_PASSWORD = "Synthetic-Pass-4821!"
@@ -45,3 +51,26 @@ class OrganizationFactory(factory.django.DjangoModelFactory):
 
     name = factory.Sequence(lambda n: f"Test Org {n}")
     org_type = OrganizationType.CUSTOMER
+
+
+class MaterialCategoryFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = MaterialCategory
+
+    name = factory.Sequence(lambda n: f"Test Category {n}")
+
+
+class MaterialAttributeFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = MaterialAttribute
+
+    name = factory.Sequence(lambda n: f"Test Attribute {n}")
+    data_type = AttributeDataType.NUMBER
+
+
+class MaterialGradeFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = MaterialGrade
+
+    category = factory.SubFactory(MaterialCategoryFactory)
+    name = factory.Sequence(lambda n: f"Test Grade {n}")

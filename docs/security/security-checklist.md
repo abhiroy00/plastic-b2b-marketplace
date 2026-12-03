@@ -12,7 +12,7 @@ No item here implies a passed audit.
 | CSRF enforced for cookie-authenticated unsafe methods | ✅ | `test_cookie_authenticated_unsafe_requests_require_csrf` |
 | No tokens in `localStorage`/`sessionStorage` | ✅ | ESLint `no-restricted-globals` + `auth.test.tsx` |
 | Login throttling + per-account lockout | ✅ | `test_account_lockout...`, `test_login_endpoint_is_rate_limited` |
-| OTP throttling scope | 🟡 | `otp` rate defined; endpoints in Phase 2 |
+| OTP throttling scope | ✅ | `otp` rate defined; endpoints live since Phase 2 |
 | Account enumeration prevention (login) | ✅ | `test_wrong_password_and_unknown_email_are_indistinguishable` |
 | RBAC permission classes per portal | ✅ | `tests/test_permissions.py` (3×3 matrix) |
 | Object-level auth + org isolation | ✅ | `tests/test_organizations.py` |
@@ -22,11 +22,12 @@ No item here implies a passed audit.
 | Log redaction (secrets, tokens, emails) | ✅ | `tests/test_platform.py` redaction cases |
 | Audit log append-only; no raw emails | ✅ | `tests/test_audit.py` |
 | Upload validation (size, magic bytes, extension) | ✅ utility | `tests/test_platform.py`; no upload endpoint yet |
-| Malware scanning for uploads | ⏳ Phase 3 | ClamAV daemon container + quarantine-until-clean design |
-| Private KYC storage not web-served | 🟡 | `PRIVATE_MEDIA_ROOT`; Nginx `/media/` returns 404; streamed via API in Phase 3 |
-| Payment secrets: never store card/CVV/UPI PIN | 🟡 | Razorpay hosted checkout only (Phase 9) |
-| Webhook signature + idempotency | ⏳ Phase 9 | |
-| Admin MFA | ⏳ recommended Phase 2 | |
+| Malware scanning for uploads | ✅ design; 🟡 verified in this environment | `apps/core/malware_scan.py` (clamd); fail-closed (scan failure/unreachable never treated as clean); `MALWARE_SCAN_ENABLED` on by default, production refuses to start with it off; **no ClamAV daemon installed in this local macOS environment**, so uploads here are marked `skipped_dev`, never `clean` - real scanning is exercised only where a clamd container runs (Docker/CI) |
+| Private KYC storage not web-served | ✅ | `PRIVATE_MEDIA_ROOT` via `apps.core.storage.private_storage`; confirmed locally: files live outside `MEDIA_ROOT`, 404 under `/media/`, streamed only via the audited `sellers/admin/.../download/` API |
+| Payment secrets: never store card/CVV/UPI PIN | ✅ design | Phase 9 - no card/CVV/UPI field exists anywhere in the schema; Razorpay is meant to be hosted checkout, but **no real Razorpay Checkout widget was exercised in this environment** (no real credentials) - only the dev-stub code path (`FEATURE_FLAGS['RAZORPAY']` off) was run and tested |
+| Payment confirmation idempotency | ✅ | `apps.payments.services.confirm_payment()` - a repeated call for an already-paid order is a no-op; `tests/test_payments.py` |
+| Webhook signature + idempotency | **NOT BUILT** | A Razorpay webhook receiver was not implemented this phase - payment confirmation is client-driven only (customer calls `confirm/` after checkout); the signature-verification code path exists in `apps.payments.services.confirm_payment()` for when real credentials are configured, but is untested against a real Razorpay payload. Revisit before relying on Razorpay in production. |
+| Admin MFA | Deferred by explicit instruction (2026-12-03): admin login stays password-only | |
 
 ## Transport and headers
 | Control | Status |

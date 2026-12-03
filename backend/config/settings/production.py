@@ -17,6 +17,8 @@ if not CSRF_TRUSTED_ORIGINS or any(not o.startswith("https://") for o in CSRF_TR
     raise ImproperlyConfigured("CSRF_TRUSTED_ORIGINS must be set to https:// origins.")
 if any(not o.startswith("https://") for o in CORS_ALLOWED_ORIGINS):
     raise ImproperlyConfigured("CORS_ALLOWED_ORIGINS must contain only https:// origins.")
+if not MALWARE_SCAN_ENABLED:
+    raise ImproperlyConfigured("MALWARE_SCAN_ENABLED must not be disabled in production.")
 
 # TLS terminates at Nginx; Django trusts only the proxy's forwarded-proto header.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

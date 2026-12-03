@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models, transaction
@@ -94,3 +95,29 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
     @property
     def portals(self) -> list[str]:
         return ROLE_PORTALS.get(Role(self.role), [])
+
+
+class OTPPurpose(models.TextChoices):
+    EMAIL_VERIFY = "email_verify", "Email verification"
+    PASSWORD_RESET = "password_reset", "Password reset"
+
+
+class EmailOTP(TimeStampedModel):
+    """Short-lived one-time code sent by email. Only a salted hash is ever stored."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="otps"
+    )
+    purpose = models.CharField(max_length=20, choices=OTPPurpose.choices)
+    code_hash = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["user", "purpose", "-created_at"], name="otp_user_purpose_idx")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.purpose} OTP for {self.user_id}"

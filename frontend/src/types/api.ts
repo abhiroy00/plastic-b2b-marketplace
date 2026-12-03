@@ -39,3 +39,543 @@ export interface LoginRequest {
   email: string;
   password: string;
 }
+
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  full_name: string;
+  role: 'customer' | 'seller';
+  organization_name: string;
+}
+
+export interface ConfirmOtpRequest {
+  code: string;
+}
+
+export interface PasswordResetRequestInput {
+  email: string;
+}
+
+export interface PasswordResetConfirmInput {
+  email: string;
+  code: string;
+  new_password: string;
+}
+
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
+}
+
+export interface UpdateMeRequest {
+  full_name: string;
+}
+
+export interface Detail {
+  detail: string;
+}
+
+export interface OrganizationProfile {
+  gst_number: string;
+  pan_number: string;
+  contact_phone: string;
+  contact_email: string;
+  registered_address_line1: string;
+  registered_address_line2: string;
+  registered_city: string;
+  registered_state: string;
+  registered_postal_code: string;
+  registered_country: string;
+  billing_same_as_registered: boolean;
+  billing_address_line1: string;
+  billing_address_line2: string;
+  billing_city: string;
+  billing_state: string;
+  billing_postal_code: string;
+  billing_country: string;
+  updated_at: string;
+}
+
+export interface AdminUser {
+  public_id: string;
+  email: string;
+  full_name: string;
+  role: 'customer' | 'seller';
+  is_active: boolean;
+  email_verified: boolean;
+  created_at: string;
+}
+
+export type SellerVerificationStatus =
+  | 'pending_submission'
+  | 'under_review'
+  | 'approved'
+  | 'rejected'
+  | 'resubmission_required'
+  | 'suspended';
+
+export type KycDocumentType = 'pan' | 'gst_certificate' | 'business_registration';
+
+export type ScanStatus = 'pending' | 'clean' | 'infected' | 'failed' | 'skipped_dev';
+
+export interface KycDocument {
+  id: string;
+  document_type: KycDocumentType;
+  scan_status: ScanStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SellerProfile {
+  status: SellerVerificationStatus;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  rejection_reason: string;
+  suspended_reason: string;
+  documents: KycDocument[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminKycDocument extends KycDocument {
+  download_url: string;
+}
+
+export interface AdminSellerProfile {
+  organization_id: string;
+  organization_name: string;
+  status: SellerVerificationStatus;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  reviewed_by_public_id: string;
+  rejection_reason: string;
+  suspended_at: string | null;
+  suspended_reason: string;
+  documents: AdminKycDocument[];
+  created_at: string;
+  updated_at: string;
+}
+
+// ---- Phase 4: catalog and inventory ----
+
+export interface MaterialCategory {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type AttributeDataType = 'text' | 'number' | 'choice';
+
+export interface MaterialAttribute {
+  id: string;
+  category: string | null;
+  name: string;
+  unit: string;
+  data_type: AttributeDataType;
+  choices: string[];
+  is_active: boolean;
+}
+
+export interface MaterialSpecification {
+  id: string;
+  attribute: string;
+  attribute_name: string;
+  unit: string;
+  value_text: string;
+  value_number: string | null;
+}
+
+export interface MaterialGrade {
+  id: string;
+  category: string;
+  category_name: string;
+  name: string;
+  code: string;
+  description: string;
+  tds_url: string | null;
+  sds_url: string | null;
+  is_active: boolean;
+  specifications: MaterialSpecification[];
+  created_at: string;
+  updated_at: string;
+}
+
+export type ListingUnit = 'kg' | 'mt';
+export type ListingStatus = 'pending_approval' | 'approved' | 'rejected';
+
+export interface ListingBrowseItem {
+  id: string;
+  grade: string;
+  grade_name: string;
+  category_name: string;
+  seller_organization_name: string;
+  seller_profile_id: string;
+  price_per_kg: string;
+  display_unit: ListingUnit;
+  moq_kg: string;
+  packaging: string;
+  lead_time_days: number;
+  hsn_code: string;
+  quantity_available_kg: string;
+  created_at: string;
+}
+
+export interface SellerListing {
+  id: string;
+  grade: string;
+  grade_name: string;
+  price_per_kg: string;
+  display_unit: ListingUnit;
+  moq_kg: string;
+  packaging: string;
+  lead_time_days: number;
+  hsn_code: string;
+  status: ListingStatus;
+  rejection_reason: string;
+  reviewed_at: string | null;
+  is_active: boolean;
+  quantity_available_kg: string;
+  reserved_kg: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminListing extends SellerListing {
+  organization_id: string;
+  organization_name: string;
+  reviewed_by_public_id: string;
+}
+
+export interface CreateListingRequest {
+  grade: string;
+  price_per_kg: string;
+  display_unit?: ListingUnit;
+  moq_kg: string;
+  packaging?: string;
+  lead_time_days?: number;
+  hsn_code?: string;
+}
+
+export type UpdateListingRequest = Partial<
+  Pick<
+    CreateListingRequest,
+    'price_per_kg' | 'display_unit' | 'moq_kg' | 'packaging' | 'lead_time_days' | 'hsn_code'
+  >
+>;
+
+export interface InventoryTransaction {
+  id: string;
+  transaction_type: 'restock' | 'adjustment';
+  change_kg: string;
+  balance_after_kg: string;
+  note: string;
+  created_at: string;
+}
+
+export interface ListingFilters {
+  category?: string;
+  grade?: string;
+  min_price?: string;
+  max_price?: string;
+  state?: string;
+  city?: string;
+  attribute?: string;
+  min_value?: string;
+  max_value?: string;
+  page?: number;
+}
+
+// ---- Phase 5: RFQ and Booking Mode A ----
+// ---- Phase 6: Booking Mode B (customer-selected seller) adds booking_mode ----
+
+export type RequirementStatus = 'submitted' | 'assigned' | 'accepted' | 'cancelled';
+export type RequirementBookingMode = 'mode_a' | 'mode_b';
+
+export interface Requirement {
+  id: string;
+  public_id: string;
+  category: string;
+  category_name: string;
+  grade: string | null;
+  grade_name: string;
+  quantity_kg: string;
+  target_price_per_kg: string | null;
+  delivery_city: string;
+  delivery_state: string;
+  notes: string;
+  status: RequirementStatus;
+  booking_mode: RequirementBookingMode;
+  cancelled_reason: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminRequirement extends Requirement {
+  organization_id: string;
+  organization_name: string;
+  is_escalated: boolean;
+  escalation_note: string;
+}
+
+export interface SubmitRequirementRequest {
+  category?: string;
+  grade?: string | null;
+  quantity_kg: string;
+  target_price_per_kg?: string | null;
+  delivery_city?: string;
+  delivery_state?: string;
+  notes?: string;
+  /** Booking Mode B: submit directly to this seller instead of admin assignment. */
+  seller_profile?: string;
+}
+
+/** What a seller sees of a requirement - the customer's public ID only (D-05). */
+export interface SellerFacingRequirement {
+  id: string;
+  public_id: string;
+  customer_public_id: string;
+  category_name: string;
+  grade_name: string;
+  quantity_kg: string;
+  target_price_per_kg: string | null;
+  delivery_city: string;
+  delivery_state: string;
+  notes: string;
+  status: RequirementStatus;
+  created_at: string;
+}
+
+export type AssignmentStatus = 'pending' | 'accepted' | 'rejected';
+
+export interface AdminAssignment {
+  id: string;
+  requirement: string;
+  requirement_public_id: string;
+  seller_organization_id: string;
+  seller_organization_name: string;
+  status: AssignmentStatus;
+  assigned_by_public_id: string;
+  responded_at: string | null;
+  rejection_reason: string;
+  created_at: string;
+}
+
+export interface SellerAssignment {
+  id: string;
+  requirement: SellerFacingRequirement;
+  status: AssignmentStatus;
+  responded_at: string | null;
+  rejection_reason: string;
+  created_at: string;
+}
+
+export interface EligibleSeller {
+  seller_profile_id: string;
+  organization_id: string;
+  organization_name: string;
+}
+
+// ---- Phase 7: Quotations ----
+
+export type QuotationStatus =
+  'submitted' | 'revision_requested' | 'shared' | 'approved' | 'rejected' | 'expired';
+
+/** The seller's own view of their quotation - nothing withheld. */
+export interface SellerQuotation {
+  id: string;
+  public_id: string;
+  assignment: string;
+  listing: string;
+  requirement_id: string;
+  requirement_public_id: string;
+  version: number;
+  status: QuotationStatus;
+  price_per_kg: string;
+  quantity_kg: string;
+  delivery_terms: string;
+  payment_terms: string;
+  notes: string;
+  revision_note: string;
+  rejection_reason: string;
+  shared_at: string | null;
+  expires_at: string | null;
+  responded_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SubmitQuotationRequest {
+  listing: string;
+  price_per_kg: string;
+  quantity_kg: string;
+  delivery_terms?: string;
+  payment_terms?: string;
+  notes?: string;
+}
+
+/** Super Admin review view: full seller and customer organisation identity. */
+export interface AdminQuotation {
+  id: string;
+  public_id: string;
+  assignment: string;
+  listing: string;
+  requirement_id: string;
+  requirement_public_id: string;
+  customer_organization_name: string;
+  seller_profile_id: string;
+  seller_organization_name: string;
+  version: number;
+  status: QuotationStatus;
+  price_per_kg: string;
+  quantity_kg: string;
+  delivery_terms: string;
+  payment_terms: string;
+  notes: string;
+  revision_note: string;
+  rejection_reason: string;
+  shared_at: string | null;
+  expires_at: string | null;
+  responded_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** What the customer may see (D-06): the seller's public ID only. */
+export interface CustomerQuotation {
+  id: string;
+  public_id: string;
+  requirement_id: string;
+  requirement_public_id: string;
+  seller_public_id: string;
+  price_per_kg: string;
+  quantity_kg: string;
+  delivery_terms: string;
+  payment_terms: string;
+  notes: string;
+  status: QuotationStatus;
+  shared_at: string | null;
+  expires_at: string | null;
+  responded_at: string | null;
+  created_at: string;
+}
+
+// ---- Phase 8: Orders ----
+
+export type OrderStatus =
+  'confirmed' | 'payment_pending' | 'payment_failed' | 'processing' | 'cancelled';
+
+/** The customer's view of their own order (D-05): the seller's organisation
+ * name is shown, never contact details. */
+export interface CustomerOrder {
+  id: string;
+  order_public_id: string;
+  seller_organization_name: string;
+  listing_grade: string;
+  quantity_kg: string;
+  price_per_kg: string;
+  total_amount: string;
+  status: OrderStatus;
+  payment_confirmed_at: string | null;
+  cancelled_at: string | null;
+  cancelled_reason: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** The seller's view of their own order (D-05): the customer's organisation
+ * name is shown, never contact details. */
+export interface SellerOrder {
+  id: string;
+  order_public_id: string;
+  customer_organization_name: string;
+  listing_grade: string;
+  quantity_kg: string;
+  price_per_kg: string;
+  total_amount: string;
+  status: OrderStatus;
+  payment_confirmed_at: string | null;
+  cancelled_at: string | null;
+  cancelled_reason: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Super Admin view: full identity of both parties. */
+export interface AdminOrder {
+  id: string;
+  order_public_id: string;
+  customer_organization_name: string;
+  customer_public_id: string;
+  seller_organization_name: string;
+  seller_public_id: string;
+  listing_grade: string;
+  quantity_kg: string;
+  price_per_kg: string;
+  total_amount: string;
+  status: OrderStatus;
+  payment_confirmed_at: string | null;
+  cancelled_at: string | null;
+  cancelled_reason: string;
+  created_at: string;
+  updated_at: string;
+}
+
+// ---- Phase 9: Payments, invoices, payouts ----
+// D-01: platform invoices. D-02: flat configurable GST (dev-phase placeholder,
+// not real tax advice). D-03: platform collects via Razorpay, manual payout
+// later. D-04: flat configurable platform-wide commission.
+
+export type PaymentStatus = 'created' | 'paid' | 'failed';
+export type SellerPayoutStatus = 'pending' | 'paid';
+
+/** The customer's own view of a payment attempt - enough to drive the
+ * Razorpay checkout, nothing admin-internal (D-05). */
+export interface Payment {
+  id: string;
+  status: PaymentStatus;
+  razorpay_order_id: string;
+  amount: string;
+  paid_at: string | null;
+  failure_reason: string;
+  created_at: string;
+}
+
+/** Super Admin view: full GST/commission breakdown. */
+export interface AdminPayment {
+  id: string;
+  order_id: string;
+  order_public_id: string;
+  status: PaymentStatus;
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  amount: string;
+  gst_percent: string;
+  gst_amount: string;
+  commission_percent: string;
+  commission_amount: string;
+  seller_net_amount: string;
+  paid_at: string | null;
+  failure_reason: string;
+  created_at: string;
+}
+
+/** Super Admin payout queue (D-03: manual payout, no automated settlement). */
+export interface SellerPayout {
+  id: string;
+  order_public_id: string;
+  seller_organization_name: string;
+  amount: string;
+  status: SellerPayoutStatus;
+  paid_at: string | null;
+  note: string;
+  created_at: string;
+}
+
+export interface PlatformSettings {
+  gst_percent: string;
+  commission_percent: string;
+}

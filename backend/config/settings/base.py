@@ -57,6 +57,14 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.accounts",
     "apps.organizations",
+    "apps.sellers",
+    "apps.catalog",
+    "apps.inventory",
+    "apps.requirements",
+    "apps.assignments",
+    "apps.quotations",
+    "apps.orders",
+    "apps.payments",
     "apps.audit",
 ]
 
@@ -157,6 +165,12 @@ AUTH_COOKIE_SECURE = False  # overridden to True in production
 LOGIN_MAX_FAILED_ATTEMPTS = env_int("LOGIN_MAX_FAILED_ATTEMPTS", 5)
 LOGIN_LOCKOUT_SECONDS = env_int("LOGIN_LOCKOUT_SECONDS", 900)
 
+# Email OTP (verification + password reset). Codes are 6 digits, single use, short-lived.
+OTP_LENGTH = env_int("OTP_LENGTH", 6)
+OTP_TTL_SECONDS = env_int("OTP_TTL_SECONDS", 600)
+OTP_MAX_ATTEMPTS = env_int("OTP_MAX_ATTEMPTS", 5)
+OTP_RESEND_COOLDOWN_SECONDS = env_int("OTP_RESEND_COOLDOWN_SECONDS", 60)
+
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=env_int("JWT_ACCESS_MINUTES", 15)),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=env_int("JWT_REFRESH_DAYS", 7)),
@@ -203,7 +217,8 @@ REST_FRAMEWORK = {
         "anon": env("THROTTLE_ANON", "60/min"),
         "user": env("THROTTLE_USER", "240/min"),
         "login": env("THROTTLE_LOGIN", "10/min"),
-        "otp": env("THROTTLE_OTP", "5/min"),  # reserved for Phase 2 OTP endpoints
+        "otp": env("THROTTLE_OTP", "5/min"),
+        "register": env("THROTTLE_REGISTER", "10/min"),
     },
     "NUM_PROXIES": env_int("NUM_PROXIES", 0),
 }
@@ -219,6 +234,17 @@ SPECTACULAR_SETTINGS = {
     "REDOC_DIST": "SIDECAR",
     "COMPONENT_SPLIT_REQUEST": True,
     "SCHEMA_PATH_PREFIX": r"/api/v1",
+    "ENUM_NAME_OVERRIDES": {
+        "SellerVerificationStatusEnum": "apps.sellers.models.SellerVerificationStatus",
+        "ListingStatusEnum": "apps.inventory.models.ListingStatus",
+        "RequirementStatusEnum": "apps.requirements.models.RequirementStatus",
+        "AssignmentStatusEnum": "apps.assignments.models.AssignmentStatus",
+        "RequirementBookingModeEnum": "apps.requirements.models.RequirementBookingMode",
+        "QuotationStatusEnum": "apps.quotations.models.QuotationStatus",
+        "OrderStatusEnum": "apps.orders.models.OrderStatus",
+        "PaymentStatusEnum": "apps.payments.models.PaymentStatus",
+        "SellerPayoutStatusEnum": "apps.payments.models.SellerPayoutStatus",
+    },
 }
 API_DOCS_PUBLIC = False  # development.py enables; production requires Super Admin
 
@@ -243,6 +269,13 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 UPLOAD_MAX_BYTES = env_int("UPLOAD_MAX_BYTES", 10 * 1024 * 1024)
 UPLOAD_ALLOWED_TYPES = {"application/pdf", "image/jpeg", "image/png"}
 
+# Malware scanning (ClamAV via clamd). Secure by default: production.py refuses to
+# start with this off. May only be disabled in development, where ClamAV may not
+# be installed - uploads are then marked "skipped_dev", never "clean".
+MALWARE_SCAN_ENABLED = env_bool("MALWARE_SCAN_ENABLED", True)
+CLAMAV_HOST = env("CLAMAV_HOST", "localhost")
+CLAMAV_PORT = env_int("CLAMAV_PORT", 3310)
+
 ADMIN_ENABLED = env_bool("DJANGO_ADMIN_ENABLED", False)
 ADMIN_URL = env("DJANGO_ADMIN_URL", "internal-admin/")
 
@@ -254,6 +287,12 @@ FEATURE_FLAGS = {
     "RAZORPAY": env_bool("FEATURE_RAZORPAY", False),
     "REALTIME_MESSAGING": env_bool("FEATURE_REALTIME_MESSAGING", False),
 }
+
+# Razorpay (Phase 9). Only used when FEATURE_FLAGS["RAZORPAY"] is True; with it off
+# (the default - no real credentials in this dev environment) apps.payments uses a
+# clearly-labelled local dev stub instead of calling out to Razorpay at all.
+RAZORPAY_KEY_ID = env("RAZORPAY_KEY_ID", "")
+RAZORPAY_KEY_SECRET = env("RAZORPAY_KEY_SECRET", "")
 
 # --- Email (console backend by default; no paid services needed locally) -------
 EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
@@ -284,6 +323,10 @@ CELERY_BEAT_SCHEDULE = {
     "flush-expired-refresh-tokens": {
         "task": "apps.core.tasks.flush_expired_tokens",
         "schedule": 60 * 60 * 24,
+    },
+    "expire-due-quotations": {
+        "task": "apps.quotations.tasks.expire_due_quotations",
+        "schedule": 60 * 60,  # hourly; D-08 validity is 7 days, so hourly granularity is plenty
     },
 }
 

@@ -4,6 +4,342 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
 
 ## [Unreleased]
 
+### Added - Phase 9 (Payments, invoices, commission)
+- Decisions applied: **D-01** (invoicing model) - resolved as **platform
+  invoices**: the platform issues one invoice per order to the customer,
+  referencing the seller by organisation name (per D-05); sellers do not
+  issue their own invoices through the platform. **D-02** (tax obligations,
+  **placeholder - no tax advisor was consulted**) - a single flat,
+  Super Admin-configurable GST percentage is applied to every order's
+  invoice; no HSN-specific rates, no TCS/TDS, no place-of-supply logic; must
+  be revisited with real tax advice before reliance on it for filings.
+  **D-03** (payment settlement model) - resolved as **platform collects,
+  manual payout later**: the customer pays the platform via Razorpay; a
+  seller's payout is marked paid manually by Super Admin, with no automated
+  payout/escrow integration. **D-04** (commission structure) - resolved as a
+  single, Super Admin-configurable, flat percentage applied platform-wide,
+  charged at the moment payment is confirmed.
+- Backend: new `apps.payments` app. `Payment` (one row per `Order` via a
+  `OneToOneField` idempotency anchor, same pattern as `Order` itself;
+  `created -> paid`/`failed`), `Invoice` (one row per `Order`, year-scoped
+  public ID `INV-YYYY-xxxxx`, PDF stored in the same private, non-web-served
+  storage used for KYC documents since Phase 3), `SellerPayout` (one row per
+  `Order`, `pending -> paid` manual-only). GST/commission rates reuse the
+  existing, previously-unused generic `apps.core.models.PlatformSetting`
+  key/value store rather than a new dedicated settings model. Razorpay is
+  gated by the existing `FEATURE_FLAGS['RAZORPAY']` (default `False`): with
+  it off, a clearly-labelled local stub order id and unverified payment
+  acceptance are used instead of calling Razorpay - never presented as a
+  verified payment in that mode; the real-credentials code path (Razorpay
+  SDK order creation and signature verification) is written but not
+  exercised in this environment. Confirming a payment snapshots the
+  then-current GST/commission rates, moves the order to `processing` (via
+  `apps.orders.services.mark_payment_confirmed()`), generates the invoice
+  PDF, and queues the seller's payout for the net amount - all idempotent on
+  repeat calls. New endpoints: `payments/mine/orders/{id}/create|confirm|
+  invoice/` (customer, own orders only), `payments/admin/` (list),
+  `payments/admin/orders/{id}/invoice|fail/`, `payments/admin/payouts/` +
+  `.../mark-paid/`, `payments/admin/settings/` (GET/PUT) - all Super Admin.
+  Added the `razorpay` PyPI package (hashes regenerated via
+  `uv pip compile`; only its real transitive dependencies were pulled in).
+- Frontend: customer `PaymentsPage` (`/customer/payments-invoices` -
+  dev-stub "Pay now" flow, invoice download link once paid), admin
+  `PaymentsPage` (`/admin/payments-commission` - payments list with full
+  GST/commission breakdown and invoice download, seller payout queue with a
+  mark-paid action, and a GST%/commission% settings form). Previously
+  `Pending · Phase 9` navigation items for both portals are now live.
+  Invoice downloads use a plain link to the API, the same pattern as
+  Phase 3's KYC document downloads, since the response is a binary file.
+- Backend: 272 tests pass (13 new for `apps.payments`), 91.75% coverage
+  (gate 85%), Ruff lint+format clean, no migration drift. Frontend: 72 tests
+  pass (4 new for the two payment pages, 1 routing fixture update),
+  TypeScript/ESLint/Prettier clean, production build OK.
+
+### Added - Phase 8 (Orders)
+- Decisions applied: **D-07** (cancellation policy) - resolved as cancellable
+  (by the customer or Super Admin) at any status this phase has (`confirmed`,
+  `payment_pending`, `payment_failed`, `processing`); no refund automation yet
+  (Razorpay is Phase 9). **D-09** (payment timing) - resolved as payment
+  required before processing: an order stays `payment_pending` until payment
+  is confirmed manually by Super Admin, then moves to `processing`. **D-05,
+  now fully resolved** - once an order is confirmed, each side sees the
+  other's organisation **name** (needed for delivery/invoicing); phone,
+  email, address and other contact details stay permanently hidden and
+  admin-mediated, as before.
+- Backend retrofit to Phase 7: `Quotation` gained a required `listing` FK to
+  the seller's exact `SellerListing` (validated against the assigned seller
+  and the requirement's grade/category at submission time) - needed so order
+  confirmation knows unambiguously which listing's inventory to reserve.
+- Backend: new `apps.orders` app. `Order` (one row per `Quotation` via a
+  `OneToOneField` that doubles as the idempotency anchor; `confirmed ->
+  payment_pending -> processing`, with `payment_failed` retry back to
+  `payment_pending`, and `cancelled` from any pre-processing/processing
+  status; append-only `OrderStatusHistory`; year-scoped public ID
+  `ORD-YYYY-xxxxx`). `apps.inventory.services` gained row-locked
+  `reserve_inventory()`/`release_inventory()`. `apps.quotations.services.
+  approve_quotation()` now confirms an order in the same transaction as the
+  approval, via a deferred cross-app import - a repeated call is a no-op
+  (same order returned, no double reservation). `orders/mine/` +
+  `.../cancel/` (customer), `orders/seller/` (seller, read-only),
+  `orders/admin/` + `.../cancel|confirm-payment|fail-payment|retry-payment/`
+  (Super Admin). Per-audience serializers enforce D-05: only the admin
+  serializer exposes both parties' public IDs.
+- Verified end-to-end against the real stack (`manage.py shell`, not mocks):
+  approving a quotation confirmed an order and reserved exactly the quoted
+  quantity; calling the confirmation service again returned the same order
+  with no second reservation; the full payment state machine (`pending ->
+  failed -> pending -> processing`) and cancellation (inventory fully
+  released) were exercised; customer/seller serializers were confirmed to
+  show the other's organisation name with no `email`/`phone` keys present.
+- Frontend: customer `MyOrdersPage` (`/customer/orders`), seller
+  `SellerOrdersPage` (`/seller/orders`, read-only this phase), admin
+  `OrdersPage` (`/admin/orders` - cancel, confirm/fail/retry payment);
+  previously `Pending · Phase 8` navigation items for all three portals are
+  now live. Fixed a frontend/backend contract gap this phase's own backend
+  retrofit introduced: `SellerQuotesPage`'s quote submission form gained a
+  required listing picker so it keeps sending a valid `listing` id, matching
+  the now-required field on `Quotation`.
+- Backend: 259 tests pass (19 new for `apps.orders`), 92.02% coverage (gate
+  85%), Ruff lint+format clean, no migration drift. Frontend: 68 tests pass
+  (5 new - 3 for the order pages, 1 for the listing picker, 1 routing fixture
+  update), TypeScript/ESLint/Prettier clean, production build OK.
+
+### Added - Phase 7 (Quotations)
+- Decisions applied: **D-06** (seller anonymity in quotations) - resolved as
+  public ID only: the customer sees each quotation labelled by the seller's
+  public ID (`SLxxxx`), never the seller's organisation name; the admin sees
+  full seller identity for internal review. **D-08** (quotation validity) -
+  resolved as a fixed 7-day validity from the moment a quotation is shared,
+  auto-expired by an hourly Celery Beat job.
+- Backend: new `apps.quotations` app. `Quotation` (one row per
+  `RequirementAssignment`, `submitted -> revision_requested -> submitted`
+  (versioned) `-> shared -> approved`/`rejected`/`expired`; append-only
+  `QuotationStatusHistory` recording each version's transitions; year-scoped
+  public ID `QT-YYYY-xxxxx`). A revision reuses the same row and increments
+  `version` rather than creating a new quotation, so its full history is
+  preserved. `quotations/mine/` + `.../assignments/{id}/submit/` (seller
+  submit/resubmit against their own accepted assignment only),
+  `quotations/admin/` + `.../request-revision|share/` (Super Admin review -
+  sharing sets `shared_at`/`expires_at`), `quotations/customer/` +
+  `.../approve|reject/` (customer compare/approve - only ever sees `shared`
+  status or later; `submitted`/`revision_requested` stay internal to the
+  seller/admin workflow). Approving an expired-but-not-yet-swept quotation is
+  rejected with a clear error without mutating its state out from under the
+  Celery Beat job, which remains the sole owner of the `shared -> expired`
+  transition. Added `apps.organizations.selectors.owner_public_id()` - the
+  organisation's owner's public ID, the only identity ever shown to the
+  other party in a transaction (D-05/D-06).
+- Backend: `apps.quotations.tasks.expire_due_quotations_task` runs hourly via
+  `CELERY_BEAT_SCHEDULE` (D-08's 7-day validity makes hourly granularity more
+  than sufficient); idempotent - a quotation the customer already responded
+  to in the same window is left untouched.
+- Frontend: seller `SellerQuotesPage` (`/seller/quotations` - quote an
+  accepted assignment, resubmit after a requested revision), admin
+  `QuotationReviewPage` (`/admin/quotations` - request revision or share),
+  customer `QuotationsPage` (`/customer/quotations` - compare and
+  approve/reject); previously `Pending · Phase 7` navigation items for all
+  three portals are now live. Order creation on customer approval is
+  honestly labelled `Pending · Phase 8`.
+- Verified end-to-end against the real stack (curl, not mocks, on a
+  verification-only port): seller submitted a quote; admin requested a
+  revision; seller resubmitted (version incremented 1 -> 2, same quotation
+  row); admin shared it (`expires_at` confirmed exactly 7 days after
+  `shared_at`); customer's view showed only `seller_public_id` - the
+  seller's organisation name was verified absent - then the customer
+  approved it; the Celery Beat task was run directly and confirmed it leaves
+  an already-approved quotation untouched (only `shared` quotations past
+  validity are swept). All synthetic verification data was deleted
+  afterward.
+- Backend: 240 tests pass (21 new for `apps.quotations`), 92.11% coverage
+  (gate 85%), Ruff lint+format clean. Frontend: 63 tests pass (3 new),
+  lint/format/typecheck/build all clean.
+
+### Added - Phase 6 (Booking Mode B: customer-selected seller)
+- Backend: `Requirement` gained a `booking_mode` field (`mode_a`/`mode_b`,
+  default `mode_a`). A customer may now submit a requirement directly to a
+  specific seller via an optional `seller_profile` field on
+  `requirements/mine/` (POST) - `submit_requirement()` then calls the exact
+  same `assign_sellers()` service Mode A's admin uses, inside the same
+  `transaction.atomic` block, so an ineligible seller rolls back the whole
+  submission - nothing is left half-created (CLAUDE.md: "same services, no
+  duplicated logic" for booking modes). `category` may now be omitted from
+  requirement submission when `grade` is given (the serializer derives it) -
+  needed because the Mode B "Request this seller" flow only has a listing's
+  grade.
+- Backend: `apps.assignments.selectors` refactored so the admin's
+  eligible-sellers picker (Mode A) and a new single-candidate
+  `seller_matches_requirement()` check share one base queryset;
+  `assign_sellers()` now enforces this eligibility check for every caller,
+  strengthening Mode A's existing admin-assignment validation as a deliberate
+  side effect, not just enabling Mode B.
+- Backend: `ListingBrowseSerializer` (the Phase 4 catalog browse endpoint,
+  reused rather than building a separate seller-directory endpoint) now
+  exposes `seller_profile_id`, so the frontend can target a specific seller's
+  listing for a Mode B request.
+- Frontend: `MaterialsSellersPage` gained a "Request this seller" action per
+  listing, reusing the same `useSubmitRequirementMutation()` already built
+  for Mode A - no new RTK Query endpoint needed. `MyRfqsPage` and
+  `RfqAssignmentPage` show a "Direct request" badge on Mode B requirements so
+  the admin can monitor them (admin may still escalate/cancel/reassign a
+  Mode B request).
+- Verified end-to-end against the real stack (curl, not mocks, on a
+  verification-only port to avoid an unrelated local Docker container bound
+  to 8000): a customer submitted a requirement directly to an eligible
+  seller - it was immediately `assigned` with a `pending` assignment,
+  `booking_mode: "mode_b"`; submitting to a seller with no matching listing
+  returned 400 and left **no** stray requirement row; logging in as the
+  Mode B seller confirmed the assignment response still showed only
+  `customer_public_id`, never the customer's organisation name (D-05 holds
+  for Mode B exactly as it does for Mode A). All synthetic verification data
+  was deleted afterward.
+- Backend: 219 tests pass (8 new), 92.06% coverage (gate 85%), Ruff
+  lint+format clean. Frontend: 60 tests pass (1 new), lint/format/typecheck/
+  build all clean.
+
+### Added - Phase 5 (RFQ and Booking Mode A)
+- Backend: two new apps. `apps.requirements` - `Requirement` (a customer's RFQ;
+  `submitted -> assigned -> accepted`, plus `cancelled`; append-only
+  `RequirementStatusHistory`; year-scoped public ID `RFQ-YYYY-xxxxx` via a new
+  `next_year_scoped_public_id()` helper in `apps.core.ids`). `apps.assignments`
+  - `RequirementAssignment` (one seller's assignment to one requirement;
+    `pending -> accepted`/`rejected`; unique per requirement+seller); an
+  eligible-sellers selector matches a requirement's category/grade against
+  sellers with an approved, active listing. `requirements/mine/` (customer
+  submit/list/retrieve/cancel own), `requirements/admin/` +
+  `.../cancel|escalate/` (Super Admin review queue - escalation is a flag, not
+  a status, so it never blocks admin action), `assignments/admin/
+  requirements/{id}/eligible-sellers|assign/` (assign 1..n sellers in one
+  call), `assignments/mine/` + `.../accept|reject/` (seller response).
+  Rejecting the only active assignment reverts the requirement to
+  `submitted` so the admin can reassign; accepting moves it to `accepted`
+  (multiple sellers may still accept, ready for Phase 7 quotations).
+- Frontend: customer `MyRfqsPage` (`/customer/my-rfqs` - submit a requirement,
+  track status, cancel), seller `CustomerRequestsPage`
+  (`/seller/customer-requests` - accept/reject an assigned requirement),
+  admin `RfqAssignmentPage` (`/admin/rfqs-assignment` - review, assign
+  eligible sellers, escalate, cancel); previously `Pending · Phase 5`
+  navigation items are now live. Quoting is honestly labelled
+  `Pending · Phase 7` on all three pages, since this marketplace is
+  quotation-driven and Phase 5 only covers the RFQ/assignment step.
+- Decision applied: D-05 partially resolved (Phase 5 scope only) - when the
+  admin assigns a requirement to a seller, the seller sees only the
+  customer's **public ID**, never their business name, GST, address or
+  contact details; the customer stays anonymous to the seller until an order
+  is confirmed in a later phase. Whether/when business name is revealed after
+  order confirmation (Phase 8) remains open.
+- Verified end-to-end against the real stack (curl, not mocks): a customer
+  submitted a requirement (`RFQ-2026-00001`); the admin listed eligible
+  sellers (correctly matched by category/active-listing), assigned one, and
+  confirmed the requirement moved to `assigned`; logged in as that seller and
+  confirmed the assignment response showed only `customer_public_id`
+  (`CU00001`) - never the customer's organisation name - then accepted it,
+  confirming the requirement moved to `accepted`.
+- Backend: 211 tests pass (25 new for `apps.requirements`/`apps.assignments`),
+  91.95% branch coverage (gate 85%), Ruff lint+format clean, Bandit 0
+  findings. Frontend: 59 tests pass (4 new), lint/format/typecheck/build all
+  clean.
+
+### Added - Phase 4 (catalog and inventory)
+- Backend: new `catalog` app - canonical reference data kept separate from seller
+  listings (per architecture constraints): `MaterialCategory`, `MaterialAttribute`
+  (global or per-category; text/number/choice), `MaterialGrade` (unique per
+  category; TDS/SDS files in the Phase 3 private storage, never public),
+  `MaterialSpecification` (EAV-style grade↔attribute values, so attributes are
+  data, never hard-coded). `catalog/categories|attributes|grades/` (any
+  authenticated role may read; Super Admin only may write, via a new reusable
+  `IsAuthenticatedReadSuperAdminWrite` permission), `grades/{id}/specifications/`,
+  `grades/{id}/documents/` (multipart TDS/SDS upload), `grades/{id}/tds|sds/`
+  (authenticated streaming download, no public URL).
+- Backend: new `inventory` app - `SellerListing` (`pending_approval` ->
+  `approved`/`rejected` state machine, separate `is_active` pause/resume that
+  never re-triggers approval; price/kg, MOQ, packaging, lead time, HSN code -
+  editing these never requires re-approval), `Inventory` + append-only
+  `InventoryTransaction` ledger (row-level locking via `select_for_update`,
+  balance snapshot per entry, negative balance rejected).
+  `listings/` (catalog browse, any authenticated role, filters: category, grade,
+  price range, state/city, numeric attribute range e.g. MFI), `listings/mine/`
+  (seller create/list/update own listings only), `listings/mine/{id}/active/`,
+  `listings/mine/{id}/inventory/` (restock/adjust + ledger read),
+  `listings/admin/` + `.../approve|reject/` (Super Admin only, audited).
+  Customer/seller-facing serializers never expose reviewer identity or
+  rejection reasons on the public browse endpoint (per-audience allow-lists,
+  matching the Phase 3 privacy pattern).
+- Decisions: D-13 resolved - catalog and listing browse (price, MOQ, packaging,
+  lead time included) is visible only to signed-in accounts, never anonymous
+  visitors. D-15 resolved - kilogram (kg, 3 decimal places) is the canonical
+  unit for all stored quantities; MT is a display-only conversion for sellers,
+  never stored.
+- Verified end-to-end against the real stack: created a category, a numeric
+  attribute (MFI), and a grade via curl as Super Admin; set and re-set a
+  specification value (caught and fixed a prefetch-cache staleness bug where the
+  API response didn't reflect the just-written value - added a regression test);
+  uploaded and downloaded a TDS file, confirming it is rejected anonymously and
+  streams correctly when authenticated; approved the dev seller's KYC directly
+  (Phase 3 already verified that flow), logged in as that seller and created a
+  listing, restocked its inventory, approved the listing as Super Admin, then
+  logged in as the dev customer and confirmed the approved listing appears on
+  the browse endpoint with the correct fields and none of the admin-only ones.
+- Frontend: seller `ProductListingsPage` (`/seller/product-listings` - create a
+  listing, pause/resume, restock stock with ledger history), admin `CatalogPage`
+  (`/admin/catalog` - category/attribute/grade management, TDS/SDS upload,
+  listing approval/rejection), customer `MaterialsSellersPage`
+  (`/customer/materials-sellers` - browse with category/price filters; the
+  purchase action is honestly labelled `Pending · Phase 5`, since buying is a
+  quotation flow, not "buy now"); previously `Pending · Phase 4` navigation
+  items are now live. 6 new Vitest tests in `frontend/tests/catalog.test.tsx`;
+  full frontend suite (55 tests), lint, format, typecheck and production build
+  all pass.
+
+### Added - Phase 3 (seller onboarding and verification)
+- Backend: new `sellers` app - `SellerProfile` state machine (`pending_submission` ->
+  `under_review` -> `approved`/`rejected`/`resubmission_required` -> `suspended` ->
+  `approved`, with append-only `SellerStatusHistory`); `KycDocument` (PAN, GST
+  certificate, business registration proof - one per type, re-upload replaces it)
+  stored in a new private, non-web-served filesystem storage
+  (`apps.core.storage.private_storage`, under `PRIVATE_MEDIA_ROOT`); server-side
+  upload validation (size/magic-bytes/extension) plus malware scanning via a new
+  `apps.core.malware_scan` module (ClamAV/clamd, fail-closed - a scan failure or an
+  unreachable scanner is never treated as clean); `sellers/me/`,
+  `sellers/me/documents/` (seller self-service, upload auto-advances to
+  `under_review` once all three required documents are present and clean);
+  `sellers/admin/` list + detail, `.../documents/{id}/download/` (audited, streams
+  the private file), `.../approve|reject|request-resubmission|suspend|reinstate/`
+  (Super Admin only, reason required where the seller will see it). Reviewer
+  identity and admin notes are never exposed to the seller (serializer allow-lists
+  per audience), matching the platform's admin-mediated privacy rule.
+- Frontend: seller `VerificationPage` (`/seller/business-verification` - status,
+  per-document upload) and admin `SellersPage` (`/admin/sellers-kyc` - filterable
+  list, document download, approve/reject/request-resubmission/suspend/reinstate);
+  previously `Pending · Phase 3` navigation items are now live.
+- Decisions: D-10 resolved - KYC document list is PAN + GST certificate + business
+  registration proof; verification is manual Super Admin review only (no
+  third-party provider approved). Retention period remains open (D-11).
+- Verified end-to-end against the real stack (not mocks): registered a seller via
+  curl and in a live browser, uploaded all three documents (auto-submitted for
+  review), confirmed the private file is not served under `/media/` and streams
+  byte-for-byte only through the audited admin download endpoint, approved via the
+  Super Admin portal, and exercised suspend/reinstate and reject/resubmission.
+  **ClamAV is not installed in this local macOS environment** (confirmed: no
+  `clamd`/`clamscan`/`freshclam` binaries, no Homebrew package); uploads here are
+  honestly marked `skipped_dev`, never `clean` - `MALWARE_SCAN_ENABLED` defaults to
+  on and production refuses to start with it off, so real scanning only needs a
+  clamd daemon (e.g. Docker) to be exercised, with no code change.
+
+### Added - Phase 2 (identity and access management)
+- Backend: customer/seller self-registration (`auth/register/`) creating the user and its owning
+  organisation in one transaction; `EmailOTP` model and service for email verification and
+  password reset (6-digit, hashed, single-use, rate-limited); `auth/email/verify/request|confirm/`,
+  `auth/password/reset/request|confirm/`, `auth/password/change/`; `auth/me/` now supports `PATCH`
+  for the caller's own `full_name`; `auth/admin/users/` Super Admin read-only account directory;
+  `OrganizationProfile` (GST, PAN, registered/billing address) with `organizations/{id}/profile/`
+  (owner/Super-Admin-only GET/PUT, 404 for non-members); async OTP/registration email via a new
+  Celery task.
+- Frontend: `RegisterPage`, `ForgotPasswordPage`, `ResetPasswordPage`, portal `AccountPage`
+  (email verification, profile, change password, business profile) and admin `CustomersPage`;
+  previously `Pending · Phase 2` navigation items are now live.
+- Decisions: D-12 resolved (single `super_admin` role retained; granular roles deferred); admin
+  MFA explicitly deferred by instruction (admin login stays password-only).
+
 ### Added - Phase 0 (requirements and architecture)
 - Product, functional and non-functional requirements; business workflows (Mermaid); open business decision register.
 - System architecture, ADRs, folder structure, ERD and data dictionary, API standards.

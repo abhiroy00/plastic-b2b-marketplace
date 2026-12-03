@@ -10,6 +10,8 @@ CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
 API_DOCS_PUBLIC = False
 ADMIN_ENABLED = False
+# No ClamAV daemon in the test environment; uploads are marked "skipped_dev", never "clean".
+MALWARE_SCAN_ENABLED = False
 LOGGING["root"]["level"] = "WARNING"
 REST_FRAMEWORK = {
     **REST_FRAMEWORK,
@@ -18,5 +20,7 @@ REST_FRAMEWORK = {
         "anon": "10000/min",
         "user": "10000/min",
         "login": "10000/min",
+        "otp": "10000/min",
+        "register": "10000/min",
     },
 }

@@ -13,6 +13,15 @@ def _clear_cache():
     cache.clear()
 
 
+@pytest.fixture(autouse=True)
+def _isolated_private_storage(tmp_path, settings):
+    """Keep KYC/other private uploads out of the real local private_media/ tree."""
+    settings.PRIVATE_MEDIA_ROOT = tmp_path / "private_media"
+    from apps.core.storage import private_storage
+
+    private_storage.location = str(settings.PRIVATE_MEDIA_ROOT)
+
+
 @pytest.fixture
 def client() -> APIClient:
     """Client with real CSRF enforcement, like a browser."""
@@ -63,3 +72,38 @@ def admin_user(db):
 def auth_client(client, customer, do_login):
     assert do_login(client, customer).status_code == 200
     return client
+
+
+@pytest.fixture
+def customer_with_org(db):
+    """A customer user who owns a customer-type organisation (Phase 5+ tests need
+    the organisation, not just the bare user)."""
+    from apps.organizations.models import MembershipRole, OrganizationType
+    from apps.organizations.services import add_member
+
+    from .factories import CustomerFactory, OrganizationFactory
+
+    user = CustomerFactory()
+    org = OrganizationFactory(org_type=OrganizationType.CUSTOMER)
+    add_member(org, user, MembershipRole.OWNER)
+    return user, org
+
+
+@pytest.fixture
+def approved_seller(db):
+    """A seller user whose organisation is already KYC-approved (Phase 3 state),
+    so Phase 4+ tests can create listings without re-exercising the KYC flow."""
+    from apps.organizations.models import MembershipRole, OrganizationType
+    from apps.organizations.services import add_member
+    from apps.sellers.models import SellerVerificationStatus
+    from apps.sellers.services import get_or_create_seller_profile
+
+    from .factories import OrganizationFactory, SellerFactory
+
+    user = SellerFactory()
+    org = OrganizationFactory(org_type=OrganizationType.SELLER)
+    add_member(org, user, MembershipRole.OWNER)
+    profile = get_or_create_seller_profile(org)
+    profile.status = SellerVerificationStatus.APPROVED
+    profile.save(update_fields=["status"])
+    return user, profile

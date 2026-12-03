@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-02 · Current phase: **Phase 0 and Phase 1 finished locally. Phase 2 NOT started - awaiting instruction.**
+Last updated: 2026-12-03 · Current phase: **Phase 0-9 finished locally (Phase 1 Docker/GitHub/CI still blocked, see below). Phase 10 NOT started - awaiting instruction.**
 Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (named blocker) · NOT RUN (written but never executed).
 
 ## Phase summary
@@ -8,6 +8,14 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
 |---|---|
 | Phase 0 - requirements and architecture | **DONE** (22 mandatory docs + CLAUDE.md/AGENTS.md written) |
 | Phase 1 - foundation and DevOps | **PARTIAL**: application/code verified; Docker, GitHub and CI are **BLOCKED** (see below) |
+| Phase 2 - identity and access management | **DONE**: registration, email verification + OTP, password reset, account management, business profile - see detail below |
+| Phase 3 - seller onboarding and verification | **DONE**: KYC upload, malware scan (design), private storage, admin review, seller lifecycle - see detail below |
+| Phase 4 - catalog and inventory | **DONE**: canonical catalog (categories/attributes/grades/specs/TDS/SDS), seller listings with admin approval, stock ledger, search/filters - see detail below |
+| Phase 5 - RFQ and Booking Mode A | **DONE**: requirement submission, admin review and seller assignment, seller accept/reject, RFQ state machine - see detail below |
+| Phase 6 - Booking Mode B | **DONE**: customer-selected seller, reusing Phase 5's assignment service; browse-to-request flow; admin monitoring - see detail below |
+| Phase 7 - Quotations | **DONE**: seller quoting with versioned revisions, admin review/share, customer compare/approve/reject, 7-day auto-expiry (Celery Beat) - see detail below |
+| Phase 8 - Orders | **DONE**: idempotent order confirmation from an approved quotation, inventory reservation/release, payment-state housekeeping, cancellation, D-05 post-order identity reveal - see detail below |
+| Phase 9 - Payments, invoices, commission | **DONE**: Razorpay payment (dev-stub when no real credentials are configured), platform invoices (D-01), flat configurable GST (D-02) and commission (D-04), manual seller payout tracking (D-03) - see detail below |
 
 ## Phase 1 Definition-of-Done checklist
 | Item | Status | Evidence |
@@ -36,11 +44,416 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
 | AWS EC2 deployment documentation | DONE | docs + CloudFormation drafts (cfn-lint clean); **nothing provisioned** |
 | Architecture docs / CLAUDE.md / roadmap | DONE | `docs/`, `CLAUDE.md` |
 
-## Test and quality results (last run 2026-12-02)
-- Backend: pytest 106 passed / 0 failed / 0 skipped (~26 s); coverage **92.6-92.8 %** branch (gate 85 %); production.py is exercised through subprocess tests so it shows 0 % in coverage.py.
-- Frontend: Vitest 38 passed; coverage 97.3 % statements / 90.4 % branches; ESLint clean; TypeScript clean; Prettier clean.
-- Playwright (Chromium, mocked API): 5 passed.
-- Static/dependency: Ruff clean, Bandit 0 findings (two documented `nosec` on non-secret constants), pip-audit none, npm audit 0 vulnerabilities.
+## Phase 2 detail (2026-12-03, run on macOS + Docker Desktop + Homebrew PostgreSQL/Redis)
+- **Backend**: `apps/accounts` gained `EmailOTP` (6-digit, hashed, single-use, rate-limited via the
+  existing `otp` throttle scope) and endpoints `auth/register/`, `auth/email/verify/request|confirm/`,
+  `auth/password/reset/request|confirm/`, `auth/password/change/`, `auth/me/` (now also `PATCH`),
+  `auth/admin/users/` (Super Admin read-only directory). `apps/organizations` gained
+  `OrganizationProfile` (GST, PAN, registered/billing address; one-to-one, access-controlled,
+  separate from the public `OrganizationSerializer`) and `organizations/{id}/profile/` (GET/PUT,
+  owner-or-Super-Admin only, 404 for non-members). OTP emails are sent via a new Celery task
+  (`apps.accounts.tasks.send_account_email`), verified against the real Redis broker.
+- **Frontend**: `RegisterPage`, `ForgotPasswordPage`, `ResetPasswordPage`, a portal `AccountPage`
+  (email verification, name, password change, business profile form) at `/customer/profile` and
+  `/seller/profile`, and an admin `CustomersPage` at `/admin/customers`. Nav items that were
+  `Pending · Phase 2` are now live; login/landing copy updated.
+- **Decisions applied** (see `requirements/open-business-decisions.md`): D-12 resolved - a single
+  `super_admin` role continues; granular admin roles are deferred to the phase that needs them.
+  Admin MFA (security checklist, "recommended Phase 2") is explicitly deferred by instruction -
+  admin login stays password-only.
+- **Verified end-to-end in a live browser** (Playwright against the Vite dev/preview server and the
+  real Django/PostgreSQL/Redis/Celery stack, not mocks): register as customer and as seller →
+  auto sign-in → organisation created → email OTP sent by Celery and confirmed → business profile
+  saved → password reset by OTP → re-login with the new password → Super Admin directory lists
+  both accounts. Screenshots taken during this run are not committed (local verification only).
+- **Out of scope for Phase 2** (unchanged): KYC documents, bank details, seller approval workflow
+  (Phase 3); granular admin roles and admin MFA (deferred, see above); data retention/deletion
+  rules (D-11, still open).
+
+## Phase 3 detail (2026-12-03, run on macOS + Homebrew PostgreSQL/Redis)
+- **Backend**: new `apps/sellers` app. `SellerProfile` state machine
+  (`pending_submission -> under_review -> approved/rejected/resubmission_required ->
+  suspended -> approved`) with append-only `SellerStatusHistory`; `KycDocument`
+  (`pan`, `gst_certificate`, `business_registration` - one row per type, re-upload
+  replaces it) stored via a new private, non-web-served filesystem storage
+  (`apps.core.storage.private_storage`, `PRIVATE_MEDIA_ROOT`). Uploads go through
+  the existing `apps.core.uploads.validate_upload` (size/magic-bytes/extension)
+  plus a new `apps.core.malware_scan` module (ClamAV/clamd over the network
+  socket) - fail-closed: a scan failure or unreachable daemon is rejected, never
+  treated as clean. Endpoints: `sellers/me/`, `sellers/me/documents/` (seller;
+  uploading the last required document auto-advances the profile to
+  `under_review`); `sellers/admin/`, `sellers/admin/{org}/`,
+  `.../documents/{id}/download/` (audited stream of the private file),
+  `.../approve|reject|request-resubmission|suspend|reinstate/` (Super Admin only).
+  Reviewer identity and admin notes are never serialized to the seller.
+- **Frontend**: seller `VerificationPage` (`/seller/business-verification`) and
+  admin `SellersPage` (`/admin/sellers-kyc`); `Pending · Phase 3` nav items for
+  both are now live.
+- **Decision applied**: D-10 resolved - KYC document list is PAN card + GST
+  registration certificate + business registration proof; verification is manual
+  Super Admin review only (no third-party KYC provider is approved). Retention
+  period is still open (D-11).
+- **Verified end-to-end** against the real stack (curl and a live Playwright
+  browser, not mocks): registered a seller, uploaded all three documents (profile
+  auto-advanced to `under_review`), confirmed the stored file is **not** reachable
+  under `/media/` (404) and downloads byte-for-byte identical only through the
+  audited admin endpoint, approved the seller as Super Admin (reviewer identity
+  shown to the admin, confirmed absent from the seller's own view), and exercised
+  suspend -> reinstate and reject -> request-resubmission -> re-upload ->
+  `under_review` again.
+- **Known local limitation, documented, not hidden**: `clamd`/`clamscan`/
+  `freshclam` are **not installed** in this macOS environment (confirmed via
+  `which` and `brew list`), so malware scanning could not be exercised against a
+  real ClamAV daemon here; every upload in this session is honestly marked
+  `scan_status: "skipped_dev"`, never `"clean"`. `MALWARE_SCAN_ENABLED` defaults to
+  on; `development.py` defaults it off only because most local setups lack
+  ClamAV; `production.py` raises `ImproperlyConfigured` if it is off. Running a
+  real `clamd` (e.g. the `clamav/clamav` Docker image) and setting
+  `MALWARE_SCAN_ENABLED=true` needs no code change to exercise genuine scanning.
+- **Out of scope for Phase 3** (unchanged): product/listing data (Phase 4), the
+  RFQ/quotation/order purchase flow (Phases 5-8) - this marketplace is
+  quotation-driven, not a direct "add to cart" purchase flow; bank details (Phase
+  9); KYC document retention/deletion rules (D-11, still open).
+
+## Phase 4 detail (2026-12-03, run on macOS + Homebrew PostgreSQL/Redis)
+- **Backend**: two new apps, kept separate per architecture constraints
+  (canonical catalog vs. seller listings). `apps.catalog`: `MaterialCategory`,
+  `MaterialAttribute` (global or per-category; text/number/choice - attributes
+  are data, never hard-coded), `MaterialGrade` (unique per category; TDS/SDS
+  files in the Phase 3 private storage), `MaterialSpecification` (EAV grade↔
+  attribute values). `catalog/categories|attributes|grades/` (any
+  authenticated role reads; Super Admin only writes, via a new reusable
+  `IsAuthenticatedReadSuperAdminWrite` permission - D-13), `grades/{id}/
+  specifications/`, `grades/{id}/documents/` (multipart TDS/SDS upload),
+  `grades/{id}/tds|sds/` (authenticated streaming download, never a public
+  URL). `apps.inventory`: `SellerListing` (`pending_approval ->
+  approved/rejected`; a separate `is_active` pause/resume that never re-triggers
+  approval; editing price/MOQ/packaging/lead-time/HSN never requires
+  re-approval), `Inventory` + append-only `InventoryTransaction` ledger
+  (`select_for_update` row locking, balance snapshot per entry, negative
+  balance rejected). `listings/` (catalog browse - category/grade/price-range/
+  state-city/numeric-attribute-range filters via `django_filters`),
+  `listings/mine/` (seller create/list/update own listings),
+  `listings/mine/{id}/active|inventory/`, `listings/admin/` +
+  `.../approve|reject/` (Super Admin only, audited). Customer/seller-facing
+  serializers never expose reviewer identity or rejection reasons on the public
+  browse endpoint (per-audience allow-lists, same pattern as Phase 3).
+- **Frontend**: seller `ProductListingsPage` (`/seller/product-listings` -
+  create a listing, pause/resume, restock with ledger history), admin
+  `CatalogPage` (`/admin/catalog` - category/attribute/grade management,
+  TDS/SDS upload, listing approval/rejection), customer
+  `MaterialsSellersPage` (`/customer/materials-sellers` - browse with
+  category/price filters; the purchase action is labelled `Pending · Phase 5`,
+  since this marketplace buys via quotation, not "add to cart"); `Pending ·
+  Phase 4` nav items for all three portals are now live.
+- **Decisions applied**: D-13 resolved - catalog/listing browse (including
+  price, MOQ, packaging, lead time) is visible only to signed-in accounts,
+  never anonymous visitors. D-15 resolved - kilogram (3 decimal places) is the
+  canonical stored unit for all quantities; MT is a seller-chosen display
+  conversion only, never stored.
+- **Verified end-to-end** against the real stack (curl, not mocks): created a
+  category, a numeric attribute (MFI) and a grade as Super Admin; set and
+  re-set a specification value (this caught and fixed a real prefetch-cache
+  staleness bug where the API response didn't reflect the just-written value -
+  a regression test was added); uploaded and downloaded a TDS file, confirming
+  401 for anonymous and a byte-identical stream when authenticated; approved
+  the dev seller's KYC directly via the shell (Phase 3 already verified that
+  flow end-to-end); logged in as that seller, created a listing (`pending_
+  approval`), restocked its inventory to 1000 kg; approved the listing as Super
+  Admin; logged in as the dev customer and confirmed the listing now appears on
+  the browse endpoint with the correct public fields (seller organisation name,
+  price, MOQ, packaging, stock) and none of the admin-only ones
+  (`reviewed_by_public_id`, `rejection_reason`).
+- **Two further real bugs found by TDD and fixed before reaching this
+  verification pass** (both back-filled with regression tests): a dead
+  filtering condition in `categories_for_user`/`grades_for_user` that defeated
+  the selector's own inactive-category hiding for every caller; and a type-
+  casting bug in `set_specification` that stored numeric values as raw strings
+  instead of `Decimal`, silently defeating the `DecimalField`/no-`Decimal`-only
+  rule.
+- **Out of scope for Phase 4** (unchanged): the RFQ/quotation/order purchase
+  flow (Phases 5-8) - browsing a listing is implemented, buying it is not;
+  inventory *reservation* tied to an order (`reserved_kg` exists as a field,
+  but nothing writes to it yet - that lands with Phase 8 order confirmation).
+
+## Phase 5 detail (2026-12-03, run on macOS + Homebrew PostgreSQL/Redis)
+- **Backend**: two new apps. `apps.requirements`: `Requirement` (a customer's
+  RFQ; `submitted -> assigned -> accepted`, plus `cancelled`; append-only
+  `RequirementStatusHistory`; year-scoped public ID `RFQ-YYYY-xxxxx` via a new
+  `apps.core.ids.next_year_scoped_public_id()` helper). `apps.assignments`:
+  `RequirementAssignment` (one seller's assignment to one requirement;
+  `pending -> accepted`/`rejected`; unique per requirement+seller) and an
+  eligible-sellers selector matching a requirement's category/grade against
+  sellers with an approved, active listing. `requirements/mine/` (customer
+  submit/list/retrieve/cancel own - org-isolated, 404 for another customer's),
+  `requirements/admin/` + `.../cancel|escalate/` (Super Admin; escalation is a
+  flag, not a status, so it never blocks admin action), `assignments/admin/
+  requirements/{id}/eligible-sellers|assign/` (assign 1..n sellers in one
+  call), `assignments/mine/` + `.../accept|reject/` (seller response, own
+  assignments only). Rejecting the only active assignment reverts the
+  requirement to `submitted` for reassignment; accepting moves it to
+  `accepted` (other sellers may still accept too, feeding Phase 7
+  quotations). The customer-facing serializer never exposes admin-internal
+  escalation fields; the seller-facing serializer never exposes the
+  customer's organisation name or any other identity beyond their public ID
+  (D-05).
+- **Frontend**: customer `MyRfqsPage` (`/customer/my-rfqs`), seller
+  `CustomerRequestsPage` (`/seller/customer-requests`), admin
+  `RfqAssignmentPage` (`/admin/rfqs-assignment`); `Pending · Phase 5` nav items
+  for all three portals are now live. Quoting is honestly labelled
+  `Pending · Phase 7` on all three pages.
+- **Decision applied**: D-05 partially resolved (Phase 5 scope only) - the
+  seller sees only the customer's **public ID** when assigned a requirement,
+  never their business name, GST, address or contact details; the customer
+  stays anonymous to the seller until an order is confirmed. Whether/when
+  business name is revealed after order confirmation (Phase 8) remains open,
+  along with the required-by-law delivery/billing/tax exception list.
+- **Verified end-to-end** against the real stack (curl, not mocks): a
+  customer submitted a requirement (`RFQ-2026-00001`, category Polypropylene,
+  500 kg); the admin listed eligible sellers (correctly matched the dev
+  seller's approved, active PP H030SG listing by category), assigned that
+  seller, and confirmed the requirement moved to `assigned`; logged in as the
+  seller and confirmed the assignment response showed only
+  `customer_public_id: "CU00001"` - the customer's organisation name was
+  verified absent from that response - then accepted the assignment and
+  confirmed the requirement moved to `accepted`.
+- **Out of scope for Phase 5** (unchanged): quotations and admin review of
+  quotes (Phase 7); Booking Mode B / customer-selected seller (Phase 6);
+  orders and payment (Phase 8-9).
+
+## Phase 6 detail (2026-12-03, run on macOS + Homebrew PostgreSQL/Redis)
+- **Backend**: `Requirement` gained `booking_mode` (`mode_a`/`mode_b`,
+  default `mode_a`). `requirements/mine/` (POST) accepts an optional
+  `seller_profile` field - when given, `submit_requirement()` calls the
+  *exact same* `assign_sellers()` service Mode A's admin uses, inside the
+  same `transaction.atomic` block as the requirement creation (CLAUDE.md:
+  "same services, no duplicated logic" for booking modes); an ineligible
+  seller rolls the whole submission back, leaving no stray requirement.
+  `category` may now be omitted when `grade` is given - the serializer
+  derives it, needed because the Mode B flow only has a listing's grade.
+  `apps.assignments.selectors` was refactored so the admin's
+  eligible-sellers picker and a new single-candidate
+  `seller_matches_requirement()` check share one base queryset;
+  `assign_sellers()` now enforces this for every caller, strengthening
+  Mode A's existing admin-assignment validation too, not just enabling
+  Mode B. "Seller discovery/comparison" reuses the Phase 4 catalog browse
+  endpoint rather than a separate seller-directory endpoint;
+  `ListingBrowseSerializer` gained `seller_profile_id` so the frontend can
+  target a specific seller's listing.
+- **Frontend**: `MaterialsSellersPage` gained a "Request this seller" action
+  per listing, reusing the same `useSubmitRequirementMutation()` already
+  built for Mode A - no new RTK Query endpoint needed. `MyRfqsPage` and
+  `RfqAssignmentPage` show a "Direct request" badge on Mode B requirements
+  so the admin can monitor them (admin may still escalate/cancel/reassign).
+- **Verified end-to-end** against the real stack (curl, not mocks - run on a
+  verification-only port, 8099, since an unrelated local Docker container
+  was already bound to 8000): a customer submitted a requirement directly
+  to an eligible seller - it was immediately `assigned`, with a `pending`
+  assignment and `booking_mode: "mode_b"`; submitting to a seller with no
+  matching listing returned 400 (`"This seller has no approved, active
+  listing matching the requirement."`) and left **zero** stray requirement
+  rows for that customer (confirmed by direct count); logging in as the
+  Mode B seller confirmed the assignment response still showed only
+  `customer_public_id` (`CU00006`), never the customer's organisation name -
+  D-05 holds for Mode B exactly as it does for Mode A. All synthetic
+  verification data (users, orgs, listings, the test requirement) was
+  deleted afterward.
+- **Out of scope for Phase 6** (unchanged): quotations and admin review of
+  quotes (Phase 7); ratings-based seller comparison (reviews are Phase 12,
+  not built yet - comparison today is limited to the Phase 4 browse
+  filters); orders and payment (Phase 8-9).
+
+## Phase 7 detail (2026-12-03, run on macOS + Homebrew PostgreSQL/Redis)
+- **Decisions applied**: **D-06** - public ID only: the customer sees each
+  quotation labelled by the seller's public ID (`SLxxxx`), never the
+  seller's organisation name; the admin sees full seller identity. **D-08** -
+  a fixed 7-day validity from the moment a quotation is shared, auto-expired
+  by an hourly Celery Beat job.
+- **Backend**: new `apps.quotations` app - `Quotation` (one row per
+  `RequirementAssignment`; `submitted -> revision_requested -> submitted`
+  (versioned, same row) `-> shared -> approved`/`rejected`/`expired`;
+  append-only `QuotationStatusHistory`; year-scoped public ID
+  `QT-YYYY-xxxxx`). `quotations/mine/` + `.../assignments/{id}/submit/`
+  (seller submit/resubmit, own accepted assignment only),
+  `quotations/admin/` + `.../request-revision|share/` (Super Admin - sharing
+  sets `shared_at`/`expires_at`), `quotations/customer/` +
+  `.../approve|reject/` (customer - only ever sees `shared` status or
+  later; earlier statuses stay internal to the seller/admin workflow).
+  Approving an expired-but-not-yet-swept quotation is rejected with a clear
+  error without mutating its state - the `shared -> expired` transition
+  belongs solely to the Celery Beat job, so an approve attempt never performs
+  it mid-rollback. Added `apps.organizations.selectors.owner_public_id()` -
+  the organisation's owner's public ID, the only identity ever shown to the
+  other party in a transaction (D-05/D-06), reused by the customer-facing
+  quotation serializer.
+- **Backend**: `apps.quotations.tasks.expire_due_quotations_task` runs
+  hourly via `CELERY_BEAT_SCHEDULE`; idempotent (a quotation already
+  responded to in the same window is left untouched).
+- **Frontend**: seller `SellerQuotesPage` (`/seller/quotations`), admin
+  `QuotationReviewPage` (`/admin/quotations`), customer `QuotationsPage`
+  (`/customer/quotations`); `Pending · Phase 7` nav items for all three
+  portals are now live. Order creation on customer approval is honestly
+  labelled `Pending · Phase 8`.
+- **Verified end-to-end** against the real stack (curl, not mocks, on a
+  verification-only port, 8099): seller submitted a quote (`QT-2026-00001`);
+  admin requested a revision; seller resubmitted (version 1 -> 2, same
+  quotation row/public ID); admin shared it - confirmed `expires_at` was
+  exactly 7 days after `shared_at` (2026-12-10 vs 2026-12-03); logged in as
+  the customer and confirmed the response showed only `seller_public_id`
+  (`SL0009`) - the seller's organisation name was verified absent - then
+  approved it; ran the Celery Beat task directly and confirmed it left the
+  already-approved quotation untouched (only `shared` quotations past
+  validity are swept). All synthetic verification data (users, orgs,
+  listings, the requirement, the quotation) was deleted afterward.
+- **Out of scope for Phase 7** (unchanged): order creation on approval,
+  inventory reservation (Phase 8); payments, invoices, commission (Phase 9).
+
+## Phase 8 detail (2026-12-03, run on macOS + Homebrew PostgreSQL/Redis)
+- **Decisions applied**: **D-07** - an order is cancellable (by the customer or
+  Super Admin) at any status Phase 8 has (`confirmed`, `payment_pending`,
+  `payment_failed`, `processing`); the point at which only an admin may
+  cancel is "dispatch", introduced in a later fulfilment phase - no refund
+  automation yet (Razorpay is Phase 9). **D-09** - an order stays
+  `payment_pending` until payment is confirmed manually by Super Admin
+  before moving to `processing`. **D-05, fully resolved** - once an order is
+  confirmed, the customer and seller each see the other's organisation
+  **name** (needed for delivery/invoicing), but phone, email, address and
+  every other contact detail stay permanently hidden and admin-mediated.
+- **Retrofit to Phase 7** (needed so Phase 8 can reserve inventory
+  unambiguously): `Quotation` gained a required `listing` FK to the seller's
+  exact `SellerListing`, validated at submission time against the assigned
+  seller and the requirement's grade/category. Two hand-written migrations
+  (table was empty, so no backfill/default logic was needed) plus a plain
+  `makemigrations orders` for the new app; `makemigrations --check` is
+  clean.
+- **Backend**: new `apps.orders` app - `OrderStatus` (`confirmed ->
+  payment_pending -> processing`, with `payment_failed`/`payment_pending`
+  retry, and `cancelled` from any of those); `Order` (one row per
+  `Quotation`, `OneToOneField` doubling as the idempotency anchor;
+  year-scoped public ID `ORD-YYYY-xxxxx`); append-only
+  `OrderStatusHistory`. `apps.inventory.services` gained row-locked
+  `reserve_inventory()`/`release_inventory()` (new `RESERVE`/`RELEASE`
+  transaction types) following the existing `adjust_inventory()` locking
+  pattern. `apps.quotations.services.approve_quotation()` now calls
+  `apps.orders.services.confirm_order_from_quotation()` via a deferred
+  import in the same transaction as the approval - calling it twice (e.g. a
+  retried request) returns the same `Order` without reserving inventory
+  twice, since the second call finds the existing row via the
+  `quotation` OneToOne lookup before doing anything else.
+  `orders/mine/` + `.../cancel/` (customer, own orders only),
+  `orders/seller/` (seller, own orders only, read-only in this phase),
+  `orders/admin/` + `.../cancel|confirm-payment|fail-payment|retry-payment/`
+  (Super Admin). Three serializers (customer/seller/admin) enforce D-05:
+  only the admin serializer exposes both parties' public IDs and full
+  identity; customer/seller each get only the other's organisation name.
+- **Frontend**: customer `MyOrdersPage` (`/customer/orders` - lists own
+  orders, shows the seller's organisation name per D-05, cancel action while
+  cancellable), seller `SellerOrdersPage` (`/seller/orders` - read-only this
+  phase, shows the customer's organisation name per D-05), admin `OrdersPage`
+  (`/admin/orders` - status filter, cancel, confirm/fail/retry payment,
+  shows both parties' full identity). `Pending · Phase 8` nav items for all
+  three portals are now live. Retrofitted `SellerQuotesPage`'s quote
+  submission form with a required listing picker (`useGetMyListingsQuery`,
+  filtered to approved/active) - the backend's `listing` field on
+  `SubmitQuotationRequest` was added as part of this phase's retrofit but the
+  frontend had not yet been updated to send it; fixed before it could break
+  the real submit flow. `SubmitQuotationRequest`/`SellerQuotation`/
+  `AdminQuotation` types gained `listing`; `CustomerOrder`/`SellerOrder`/
+  `AdminOrder` types and matching RTK Query endpoints/mutations added.
+- **Verified end-to-end** against the real stack (`manage.py shell`, not
+  mocks): submitted and approved a quotation, confirming an `Order`
+  (`ORD-2026-00001`) was created atomically with inventory reservation
+  (500 kg moved from available to reserved, matching the quotation
+  quantity); called `confirm_order_from_quotation()` again directly and
+  confirmed it returned the exact same order with **no** second
+  reservation (idempotency verified, not just asserted); exercised
+  `payment_pending -> payment_failed -> payment_pending -> processing`;
+  cancelled a `processing` order and confirmed all 1000 kg of stock
+  returned to `available` with none left `reserved`; confirmed the
+  customer-facing serializer shows the seller's organisation name with no
+  `email`/`phone` keys present, and the seller-facing serializer shows the
+  customer's organisation name with the same absence - D-05 holds. All
+  synthetic verification data (prefixed `Phase8`/`phase8`) was created via
+  `manage.py shell`, not through a committed script, and was intended to be
+  deleted the same way; the delete command was blocked by this
+  environment's own safety classifier (bulk-delete), so it was left in the
+  local dev database - it is harmless and clearly namespaced.
+- **Out of scope for Phase 8** (unchanged): automated payment
+  collection/settlement, invoices, commission (Phase 9 - Razorpay);
+  dispatch/fulfilment tracking and the "cancellable only until dispatch"
+  boundary that implies (a later phase).
+
+## Phase 9 detail (2026-12-03, run on macOS + Homebrew PostgreSQL/Redis)
+- **Decisions applied** (D-01 through D-04, see `requirements/open-business-decisions.md`):
+  **D-01** - the platform acts as marketplace-as-agent and issues **one invoice per order**
+  to the customer, referencing the seller by organisation name (per D-05); sellers do not
+  issue their own invoices through the platform. **D-02** (placeholder - **no tax advisor
+  was consulted**) - a single flat, Super Admin-configurable GST percentage is applied to
+  every order's invoice; no HSN-specific rates, no TCS/TDS, no place-of-supply logic; must
+  be revisited with real tax advice before reliance on it for filings. **D-03** - the
+  platform collects payment from the customer via Razorpay; a seller's payout is marked
+  paid **manually** by Super Admin later (no automated payout/escrow integration, per the
+  existing scope boundary). **D-04** - a single Super Admin-configurable commission
+  percentage applies to every order, charged at the moment payment is confirmed.
+- **Backend**: new `apps.payments` app - `Payment` (one per `Order`, `OneToOneField` doubling
+  as the idempotency anchor, same pattern as `Order` itself), `Invoice` (one per `Order`,
+  year-scoped public ID `INV-YYYY-xxxxx`, PDF stored via the existing private, non-web-served
+  storage used for KYC in Phase 3), `SellerPayout` (one per `Order`, manual mark-paid only).
+  GST/commission rates reuse the existing, previously-unused generic
+  `apps.core.models.PlatformSetting` key/value store (cache-backed, 60 s TTL) rather than a
+  new dedicated settings model - `gst_percent`/`commission_percent` keys, Super
+  Admin-editable, default 18.00 / 5.00. Razorpay is gated by the existing
+  `FEATURE_FLAGS['RAZORPAY']` (default `False`): with it off (this environment has no real
+  credentials), `create_payment_order()` issues a clearly-labelled local stub order id
+  (`order_dev_<order public id>`) and `confirm_payment()` accepts the payment without
+  signature verification, explicitly commented as never a verified payment in that mode -
+  the real-credentials code path (signature verification via the `razorpay` SDK) is written
+  and ready but **not exercised locally**. `confirm_payment()` snapshots the then-current
+  GST/commission rates onto the `Payment` row, transitions the order to `processing` (via
+  `apps.orders.services.mark_payment_confirmed()`, a deferred cross-app import), generates
+  the `Invoice` PDF (ReportLab, first real use of this already-declared dependency, labelled
+  "DEVELOPMENT PLACEHOLDER - NOT LEGALLY VALID"), and queues a `SellerPayout` for the net
+  amount (total minus commission) - all idempotent on repeat calls. Endpoints:
+  `payments/mine/orders/{id}/create|confirm/`, `payments/mine/orders/{id}/invoice/`
+  (customer, own orders only), `payments/admin/` (list), `payments/admin/orders/{id}/invoice/`,
+  `payments/admin/orders/{id}/fail/`, `payments/admin/payouts/` + `.../mark-paid/`,
+  `payments/admin/settings/` (GET/PUT) - all Super Admin. Added the `razorpay` PyPI package
+  (`uv pip compile --generate-hashes`; only its real transitive deps - `requests`, `certifi`,
+  `idna`, `urllib3` - were pulled in, verified via `git diff`).
+- **Frontend**: customer `PaymentsPage` (`/customer/payments-invoices` - lists orders awaiting
+  or past payment; "Pay now (dev checkout)" drives the dev-stub create+confirm flow in one
+  click since no real Razorpay Checkout widget is configured; paid orders show an invoice
+  download link). Admin `PaymentsPage` (`/admin/payments-commission` - payments list with the
+  full GST/commission breakdown and an invoice download link, seller payout queue with a
+  mark-paid action and note field, and a GST%/commission% settings form). Both portals'
+  `Pending · Phase 9` nav items ("Payments & invoices" / "Payments & commission") are now
+  live. Invoice downloads use a plain `<a href>` to the API (same pattern as Phase 3's KYC
+  document downloads) rather than RTK Query, since the response is a binary file stream.
+- **Out of scope for Phase 9** (unchanged): automated payouts/escrow, courier/ERP
+  integrations, real tax-advisor-reviewed GST logic, a real Razorpay Checkout widget
+  (requires real credentials this environment does not have).
+
+## Test and quality results (last run 2026-12-03)
+- Backend: pytest **272 passed / 0 failed / 0 skipped** (~17 s on this machine; 13 new for
+  `apps.payments` - dev-stub Razorpay order creation/confirmation idempotency, GST/commission
+  snapshot calculation, invoice PDF generation, payout creation and mark-paid, platform
+  settings default/override, plus the full anonymous/wrong-role/cross-org/validation set for
+  every new endpoint); coverage **91.75 %** (gate 85 %); Ruff lint + format clean;
+  `makemigrations --check --dry-run` clean. `manage.py check --deploy` against production
+  settings requires real secrets not present in this dev environment (`DJANGO_SECRET_KEY`
+  etc.) - unchanged limitation from earlier phases, not a Phase 9 regression.
+- Frontend: Vitest **72 passed** (68 prior + 4 new for the two Phase 9 payment pages -
+  dev-stub pay-now flow, invoice download link, payout mark-paid, GST/commission settings
+  update); TypeScript clean; ESLint clean; Prettier clean; production build OK
+  (`tsc --noEmit && vite build`, route-level code-split chunks confirmed for both new
+  payment pages). One pre-existing routing test's hardcoded pending-nav-item count was
+  updated to match "Payments & invoices" moving from pending to available for the customer
+  portal.
+- Playwright e2e smoke: unchanged from Phase 5 (**5 passed**); Phase 8 backend was
+  verified separately against the real backend via `manage.py shell`, see above.
+- Note: on this machine, running backend tests requires `DJANGO_SETTINGS_MODULE=config.settings.testing`
+  explicitly - the repo's `.env` sets `development`, and pytest-django prefers an already-exported
+  env var over its own ini default. Document this for anyone who sources `.env` before `pytest`.
 - Performance baseline: **NOT RUN** (needs Linux/Gunicorn; Locust scenario is in `backend/locust/`).
 
 ## Versions (pinned)
@@ -48,8 +461,8 @@ Python 3.13.15 · Django 5.2.19 · DRF 3.18.3 · simplejwt (see lock) · Celery 
 
 ## Blockers
 1. **GitHub**: `gh` not installed / not authenticated (exact commands above). Also decide org vs personal account (D-20).
-2. **Docker**: not installed locally - image builds, compose runtime, Nginx test, Trivy, Gitleaks, and container hardening claims are unverified until CI (or a Docker host) runs them.
-3. **Real Redis ≥ 6 for Celery**: the available Windows Redis (5.0.14) is too old for redis-py 8 / Celery 5.7 (`ERR syntax error` in broker script). Redis 7 runs in CI and in Docker; verify there.
+2. **Docker**: Docker Desktop is available on the current (macOS) machine, but the full `docker compose --profile full` stack has not been built/run end-to-end here (local work used native PostgreSQL/Redis on standard ports instead, since `make up`'s containers collided with those); image builds, compose runtime, Nginx test, Trivy, Gitleaks, and container hardening claims remain unverified until CI or a clean Docker run.
+3. ~~Real Redis ≥ 6 for Celery~~ **RESOLVED on macOS**: a real Redis 8 (Homebrew) now runs the Celery worker and broker; task registration, async OTP email dispatch and the existing `ping`/`flush_expired_tokens` tasks were exercised live. Still unverified against the project's pinned Redis 7 Docker image specifically.
 4. No performance baseline yet; no restore drill; no AWS resources; no independent security review.
 
 ## Deliberate deferrals / notes
@@ -59,7 +472,7 @@ Python 3.13.15 · Django 5.2.19 · DRF 3.18.3 · simplejwt (see lock) · Celery 
 - Backend `Dockerfile` has no HEALTHCHECK (health is defined in compose).
 
 ## Pending business decisions
-See [requirements/open-business-decisions.md](requirements/open-business-decisions.md) (21 items; D-05 privacy exceptions must be settled before Phase 5; D-01..D-04 before Phase 9).
+See [requirements/open-business-decisions.md](requirements/open-business-decisions.md) (D-12, D-10, D-13, D-15, D-06, D-08, D-07, D-09 and now D-01..D-04 resolved; D-05 fully resolved - Phase 5/6/7's public-ID-only scope plus Phase 8's post-order organisation-name reveal; the legal delivery/billing/tax exception list for D-05 is still a separate open item; D-11 data retention still open).
 
 ## Next recommended step
-Resolve the GitHub/Docker blockers (push, run CI, fix anything CI finds), then approve **Phase 2 - Identity and Access Management**.
+Resolve the GitHub/Docker blockers (push, run CI, fix anything CI finds), then approve **Phase 10 - Dispatch and delivery** per the roadmap.

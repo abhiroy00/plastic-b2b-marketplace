@@ -1,19 +1,19 @@
 # Implementation Roadmap
 
-Rule: complete and verify one phase, update `docs/project-status.md`, then wait for approval before the next. Phase 0-1 are complete; **Phase 2 has not been started.**
+Rule: complete and verify one phase, update `docs/project-status.md`, then wait for approval before the next. Phase 0-9 are complete; **Phase 10 has not been started.**
 
 | Phase | Scope | Key deliverables | Depends on decisions |
 |---|---|---|---|
 | **0 - Requirements and architecture** ✅ | Requirements, workflows, architecture, DB design, security model, tech validation, roadmap, decision register | All docs under `docs/` | - |
 | **1 - Foundation and DevOps** ✅ (see status for blockers) | Django + React foundations, PostgreSQL/Redis/Celery, auth, RBAC, portal shells, Docker, Git, CI, prepared CD, AWS prep, security/testing foundations | Running app, tests, pipelines, docs | - |
-| **2 - Identity and access management** | Customer/seller registration, email verification + OTP, password reset, business profiles, organization management, admin permissions, account management, admin MFA | Customer/Seller profile models, OTP service, granular roles | D-11, D-12 |
-| **3 - Seller onboarding and verification** | Approval workflow, business verification, KYC upload with malware scanning and private storage, seller lifecycle | `sellers` app, ClamAV, document viewer API | D-10 |
-| **4 - Catalog and inventory** | Configurable categories/attributes/grades/specs, seller listings, pricing, MOQ, stock ledger, search/filters | `catalog`, `inventory` | D-13, D-15 |
-| **5 - RFQ and Booking Mode A** | Requirement submission, admin review, seller assignment, seller responses, tracking, RFQ state machine | `requirements`, `assignments` | **D-05** |
-| **6 - Booking Mode B** | Seller discovery/comparison, customer-selected seller, admin monitoring (reusing Phase 5 services) | seller directory API/UI | D-05, D-13 |
-| **7 - Quotations** | Single/multi-seller quotes, versions, admin approval, comparison, customer approval, expiry | `quotations`, Celery expiry | D-06, D-08 |
-| **8 - Orders** | Idempotent confirmation, inventory reservation, order state machine, history, cancellation | `orders` | D-07, D-09 |
-| **9 - Payments, invoices, commission** | Manual payment status, Razorpay (webhooks), tax engine, ReportLab PDF invoices, commission, reconciliation, refunds tracking | `payments`, `invoices`, `commissions` | **D-01..D-04** |
+| **2 - Identity and access management** ✅ | Customer/seller registration, email verification + OTP, password reset, business profiles, organization management, account management | Customer/Seller profile models, OTP service | D-12 (resolved); D-11 still open, deferred (Phase 2+) |
+| **3 - Seller onboarding and verification** ✅ | Approval workflow, business verification, KYC upload with malware scanning and private storage, seller lifecycle | `sellers` app, ClamAV, document viewer API | D-10 (resolved) |
+| **4 - Catalog and inventory** ✅ | Configurable categories/attributes/grades/specs, seller listings, pricing, MOQ, stock ledger, search/filters | `catalog`, `inventory` | D-13, D-15 (resolved) |
+| **5 - RFQ and Booking Mode A** ✅ | Requirement submission, admin review, seller assignment, seller responses, tracking, RFQ state machine | `requirements`, `assignments` | **D-05** (partially resolved for this phase's scope) |
+| **6 - Booking Mode B** ✅ | Seller discovery/comparison, customer-selected seller, admin monitoring (reusing Phase 5 services) | seller directory API/UI | D-05, D-13 (resolved for this phase's scope) |
+| **7 - Quotations** ✅ | Single/multi-seller quotes, versions, admin approval, comparison, customer approval, expiry | `quotations`, Celery expiry | D-06, D-08 (resolved) |
+| **8 - Orders** ✅ | Idempotent confirmation, inventory reservation, order state machine, history, cancellation | `orders` | D-07, D-09 |
+| **9 - Payments, invoices, commission** ✅ | Razorpay payment (dev-stub pending real credentials), flat configurable GST, ReportLab PDF invoices, flat configurable commission, manual seller payout tracking | `payments` | **D-01..D-04** (resolved) |
 | **10 - Dispatch and delivery** | Shipments, delivery tracking and confirmation, completion | `logistics` | - |
 | **11 - Communication and notifications** | In-app + email, admin-mediated messages, provider interfaces/flags; SMS/WhatsApp when approved | `communications`, `notifications` | D-16 |
 | **12 - Ratings, complaints, disputes** | Verified reviews, complaints, dispute resolution, admin intervention | `reviews`, `complaints` | D-14 |
