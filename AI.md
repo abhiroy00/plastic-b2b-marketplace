@@ -7,7 +7,7 @@ scratch. Read this file first, then `CLAUDE.md` (binding project rules), then
 summarizes). If anything here conflicts with `CLAUDE.md` or `docs/project-status.md`, those
 two win - this file is a snapshot/summary, they are the live source of truth.
 
-Last synchronized with project state: **2026-12-04, end of Phase 11 (both halves done - see §6b/§4)**.
+Last synchronized with project state: **2026-12-04, end of Phase 12 (see §6c/§4)**.
 
 ---
 
@@ -86,7 +86,7 @@ restrictions, and the Definition of Done. The rest of this file assumes you have
   `apps.core.uploads.validate_upload` (size/magic-bytes/extension check);
   `apps.core.malware_scan` (ClamAV/clamd, fail-closed).
 
-## 4. Phase-by-phase summary (Phase 0-11 done; Phase 12 next)
+## 4. Phase-by-phase summary (Phase 0-12 done; Phase 13 next)
 
 Full detail with exact file names, test counts and verification notes for every phase is in
 `docs/project-status.md` - this is a compressed index into it.
@@ -104,8 +104,8 @@ Full detail with exact file names, test counts and verification notes for every 
 | 8 | `orders` | Idempotent order confirmation from an approved quotation, inventory reservation/release, order state machine + history, cancellation, D-05 post-order organisation-name reveal |
 | 9 | `payments` | Razorpay payment (dev-stub in this environment), platform invoices (PDF), flat configurable GST and commission, manual seller payout tracking. Full detail in §6 below. |
 | 10 | `logistics` | `Shipment`/`DeliveryRecord` tracking; seller dispatches/fulfils their own order (dispatch → in_transit → delivered → completed, with delivery_failed → redispatch), customer confirms receipt, Super Admin monitors/overrides. Full detail in §6a below. |
-| **11** | `notifications`, `communications` | **Just finished.** In-app + dev-only email notifications on 7 key status changes, shared bell across all portals (D-16 resolved); admin-mediated messaging threads per requirement assignment, D-05-enforced via message `audience`. Full detail in §6b below. |
-| 12 | `reviews`/`complaints` | Verified reviews, complaints, dispute resolution (needs D-14: review eligibility) |
+| 11 | `notifications`, `communications` | In-app + dev-only email notifications on 7 key status changes, shared bell across all portals (D-16 resolved); admin-mediated messaging threads per requirement assignment, D-05-enforced via message `audience`. Full detail in §6b below. |
+| **12** | `reviews`, `complaints` | **Just finished.** Verified order reviews (one per completed order, auto-published, admin hide/unhide); complaints/disputes (customer or seller raised on a delivered/completed order, admin-mediated resolution, no automated refund/payout). D-14 resolved. Full detail in §6c below. |
 | 13 | `analytics` | KPI dashboards (Recharts), reports/exports, granular admin roles/settings UI |
 | 14 | - | Full security/privacy/pen test, load/concurrency tests, backup restore drill |
 | 15 | - | Production deployment, domain, HTTPS, monitoring, UAT, handover |
@@ -117,7 +117,7 @@ implemented** - this is a hard rule in `CLAUDE.md`, not a suggestion.
 ## 5. Business decisions register (D-01 through D-21)
 
 Full table with exact wording: `docs/requirements/open-business-decisions.md`. Status as of
-Phase 11:
+Phase 12:
 
 - **Resolved**: D-01 (platform invoices), D-02 (flat configurable GST, **no tax advisor
   consulted - placeholder only**), D-03 (platform collects via Razorpay, manual payout),
@@ -129,9 +129,10 @@ Phase 11:
   admin MFA by instruction), D-13 (catalog/listings visible to signed-in accounts only, no
   anonymous browsing), D-15 (kg is the canonical unit), D-16 (dev-only console/Mailpit email
   for now, built provider-agnostically; SMS/WhatsApp deferred behind `FEATURE_WHATSAPP`;
-  notifications fire on key status changes only).
-- **Still open**: D-11 (data retention/deletion rules), D-14 (review eligibility/moderation,
-  blocks Phase 12), D-17 (production domain/AWS region/budget, blocks Phase 15), D-18
+  notifications fire on key status changes only), D-14 (reviews verified-only and
+  auto-published, admin hide/unhide; complaints customer-or-seller-raised and
+  admin-mediated; dispute window delivered-or-completed orders only).
+- **Still open**: D-11 (data retention/deletion rules), D-17 (production domain/AWS region/budget, blocks Phase 15), D-18
   (backup RPO/RTO, blocks Phase 14-15), D-19 (licence/ownership terms), D-20 (GitHub org vs
   personal account - blocks pushing the repo now), D-21 (staging environment needed?).
 
@@ -363,14 +364,102 @@ follow-up pass after the notifications half shipped - see the end of this sectio
   seller cannot see the customer's side, customer post/view, admin sees both sides and
   relays to the seller).
 
+## 6c. Phase 12 in detail (most recent work, most likely to need follow-up)
+
+Backend: two new apps, `apps/reviews` and `apps/complaints`. Frontend: two new pages
+(`SupportReviewsPage`, `ComplaintsDisputesPage`) plus an in-place extension of
+`SellerOrdersPage`.
+
+- D-14 was resolved via `AskUserQuestion` before any code was written, mirroring the
+  pattern used for D-01..D-04 (Phase 9) and D-16 (Phase 11); the user picked the
+  "Recommended" option on all three questions: (1) review eligibility/visibility -
+  verified only, auto-published: a customer may leave exactly one review (rating 1-5 +
+  optional comment) on their own `completed` order, public immediately on submission
+  (visible on the seller's listing/profile), with admin hide/unhide (never delete) for
+  moderation; (2) complaints/disputes who-can-raise and resolution process - customer and
+  seller can both raise a complaint on an order, admin-mediated resolution only
+  (`open -> in_review -> resolved/rejected` with a resolution note; no automated refund/
+  payout action, matching the existing manual-settlement-only boundary, same as
+  `SellerPayout`); (3) dispute window - a complaint may only be raised once the order has
+  reached `delivered` or `completed`.
+- `Review` (`apps/reviews/models.py`) is a `OneToOneField` on `Order` - the idempotency
+  anchor, same established pattern as `Payment`/`Invoice`/`SellerPayout`/
+  `CommunicationThread`. `rating` is constrained 1-5 at the DB level (`CheckConstraint`
+  `review_rating_1_to_5`); `is_hidden`/`hidden_reason` carry admin moderation state
+  (indexed by `["is_hidden", "-created_at"]` for the admin list).
+  `services.create_review()` raises `ValidationError` if the order isn't `completed` yet
+  or a review already exists for it; `hide_review()`/`unhide_review()` are admin-only and
+  audited (`REVIEW_HIDDEN`/`REVIEW_UNHIDDEN`).
+- Per-audience serializers (D-05 discipline): `ReviewSerializer` (the customer's own
+  view), `SellerReviewSerializer` (adds `order_public_id`, never the customer's identity),
+  `AdminReviewSerializer` (adds both organisation names, `is_hidden`, `hidden_reason`).
+  Endpoints (`backend/apps/reviews/urls.py`): `GET/POST reviews/mine/orders/{id}/`
+  (`CustomerReviewView`, an `APIView` - `GET` returns `null` before a review exists),
+  `GET reviews/seller/` (`reviews_for_seller()` filters `is_hidden=False`),
+  `GET reviews/admin/` (filterable by `is_hidden`), `POST
+  reviews/admin/{id}/hide|unhide/`.
+- `Complaint` (`apps/complaints/models.py`) has a year-scoped `public_id`
+  (`CMP-YYYY-xxxxx`, via the existing `apps.core.ids.next_year_scoped_public_id` helper -
+  same mechanism as every other public ID in the project), `raised_by`/`raised_by_role`
+  (`customer`/`seller`), and a `status` state machine with `resolution_note`/
+  `resolved_by`/`resolved_at` set only on a terminal transition. `_RAISABLE_STATUSES =
+  {DELIVERED, COMPLETED}` and `_RESOLVABLE_STATUSES = {OPEN, IN_REVIEW}` in
+  `services.py` encode D-14's eligibility rules directly; `raise_complaint()` (with thin
+  `raise_customer_complaint`/`raise_seller_complaint` wrappers) rejects an order outside
+  the raisable set; `mark_in_review()` (only from `OPEN`), `resolve_complaint()`,
+  `reject_complaint()` are admin-only, reject an already-terminal complaint, and are each
+  audited (`COMPLAINT_MARKED_IN_REVIEW`/`COMPLAINT_RESOLVED`/`COMPLAINT_REJECTED`).
+- Endpoints mirror the reviews app's three-audience shape exactly
+  (`backend/apps/complaints/urls.py`): `GET complaints/mine/` + `POST
+  complaints/mine/orders/{id}/raise/` (customer, ownership-scoped via the existing
+  `orders_for_customer` selector - another customer's order 404s); `GET
+  complaints/seller/` + `POST complaints/seller/orders/{id}/raise/` (seller, same rule via
+  `orders_for_seller`); `GET complaints/admin/` (filterable by `status`) + `POST
+  complaints/admin/{id}/mark-in-review|resolve|reject/`.
+- Frontend: `frontend/src/features/customer/SupportReviewsPage.tsx`
+  (`/customer/support-reviews`, fills the pre-provisioned nav slot) - a "My complaints"
+  list, then every delivered/completed order with a star-rating review form (shown once
+  `completed`) and a "raise a complaint" action (shown once `delivered` or `completed`).
+  `frontend/src/features/admin/ComplaintsDisputesPage.tsx`
+  (`/admin/complaints-disputes`, same pre-provisioned slot) - a complaint list with
+  mark-in-review/resolve/reject actions (resolve/reject each require typing a resolution
+  note first) and a review-moderation list with hide (reason required)/unhide.
+  `frontend/src/features/seller/SellerOrdersPage.tsx` was extended **in place, no new
+  route** - the seller portal had no pre-provisioned Phase 12 nav slot, so this follows
+  the same "extend an existing page" decision Phase 10 made for dispatch actions: a
+  delivered/completed order now shows any review received (`useGetSellerReviewsQuery()`,
+  matched client-side by `order_public_id` since the endpoint returns the seller's full
+  review list, not one scoped to an order) and a "raise a complaint" action.
+- Both pre-provisioned `pending('Support & reviews', LifeBuoy, 12)` (customer) and
+  `pending('Complaints & disputes', LifeBuoy, 12)` (admin) nav entries in
+  `frontend/src/portals/config.ts` were flipped to `available(...)`. 14 new RTK Query
+  endpoints/hooks in `frontend/src/api/api.ts`; new `Review`/`SellerReview`/`AdminReview`/
+  `Complaint`/`AdminComplaint`/`ComplaintStatus`/`ComplaintRaisedBy` types in
+  `frontend/src/types/api.ts`.
+- **One pre-existing frontend test needed repointing, not a regression**:
+  `tests/routing.test.tsx`'s "marks future modules as pending phases" test asserted the
+  *customer* portal's nav had at least one `aria-disabled="true"` item - true before
+  Phase 12 (the only pending customer item was "Support & reviews"), false after (the
+  customer nav now has zero pending items). Repointed the same assertion at the *seller*
+  portal instead (which still has "Sales reports" pending for Phase 13).
+- Tests: `backend/tests/test_reviews.py` (18 tests - `create_review`/`hide_review`/
+  `unhide_review` service behaviour including duplicate-review and pre-completion
+  rejection, and the full anonymous/own-order-only/cross-tenant-404/non-admin/validation
+  API set), `backend/tests/test_complaints.py` (18 tests - the same shape for
+  `raise_customer_complaint`/`raise_seller_complaint`/`mark_in_review`/
+  `resolve_complaint`/`reject_complaint`, including pre-delivery rejection and re-resolve
+  rejection), `frontend/tests/reviews-complaints.test.tsx` (3 tests - customer leaves a
+  review and raises a complaint, seller sees a received review and raises a complaint,
+  admin resolves a complaint and hides a review).
+
 ## 7. Current test/quality state (verify this is still true before trusting it - re-run)
 
-As of the end of Phase 11, both halves (2026-12-04):
+As of the end of Phase 12 (2026-12-04):
 
-- Backend: `cd backend && pytest --cov` → **314 passed, 0 failed, 0 skipped**, coverage
-  **91.77%** (gate 85%). `ruff check . && ruff format --check .` clean.
+- Backend: `cd backend && pytest --cov` → **339 passed, 0 failed, 0 skipped**, coverage
+  **91.82%** (gate 85%). `ruff check . && ruff format --check .` clean.
   `python manage.py makemigrations --check --dry-run` clean.
-- Frontend: `cd frontend && npx vitest run` → **85 passed, 0 failed**. `npm run typecheck`,
+- Frontend: `cd frontend && npx vitest run` → **88 passed, 0 failed**. `npm run typecheck`,
   `npm run lint`, `npm run format:check` all clean. `npm run build` succeeds with
   route-level code-split chunks for every page.
 - Playwright e2e smoke: last run at Phase 5, 5/5 passed; not re-run since (no UI changes to
@@ -452,7 +541,7 @@ connection vars: `DB_HOST DB_PORT DB_USER DB_PASSWORD DB_NAME`. Razorpay vars
 3. Re-run the test/lint/typecheck commands in §9 yourself before trusting any count in this
    file or in `docs/project-status.md` - they drift the moment code changes.
 4. Check `docs/requirements/open-business-decisions.md` before implementing anything that
-   touches an open decision (D-11, D-14, D-16 through D-21) - ask the client, don't guess.
+   touches an open decision (D-11, D-17 through D-21) - ask the client, don't guess.
 5. Follow the existing per-app layering (`models → selectors → services → views`) and the
    idempotency-via-`OneToOneField` pattern (§3) for any new transactional work - it is
    consistent across every phase so far and existing tests assume it.
@@ -461,8 +550,7 @@ connection vars: `DB_HOST DB_PORT DB_USER DB_PASSWORD DB_NAME`. Razorpay vars
    was not actually verified - use BLOCKED/FAILED/PARTIAL honestly, as this project's
    history consistently does (see the dev-stub Razorpay, `skipped_dev` malware scanning, and
    the explicit tax-advisor disclaimer as examples of that standard being upheld).
-7. **Only the current approved phase may be implemented** - if Phase 12 has not been
-   explicitly approved by the client, don't start building `apps/reviews`/
-   `apps/complaints` just because it's next on the roadmap. D-14 (review eligibility/
-   moderation) also needs to be settled before Phase 12 can really start. Phase 11 (both
-   `apps/notifications` and `apps/communications`) is now fully done - see §6b.
+7. **Only the current approved phase may be implemented** - if Phase 13 has not been
+   explicitly approved by the client, don't start building `apps/analytics` just because
+   it's next on the roadmap. Phase 12 (both `apps/reviews` and `apps/complaints`) is now
+   fully done - see §6c.

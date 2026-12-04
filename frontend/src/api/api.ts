@@ -1,17 +1,20 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 import type {
   AdminAssignment,
+  AdminComplaint,
   AdminListing,
   AdminMessage,
   AdminOrder,
   AdminPayment,
   AdminQuotation,
   AdminRequirement,
+  AdminReview,
   AdminSellerProfile,
   AdminShipment,
   AdminThread,
   AdminUser,
   ChangePasswordRequest,
+  Complaint,
   ConfirmOtpRequest,
   CreateListingRequest,
   CustomerOrder,
@@ -37,12 +40,14 @@ import type {
   PlatformSettings,
   RegisterRequest,
   Requirement,
+  Review,
   SellerAssignment,
   SellerListing,
   SellerOrder,
   SellerPayout,
   SellerProfile,
   SellerQuotation,
+  SellerReview,
   Shipment,
   SubmitQuotationRequest,
   SubmitRequirementRequest,
@@ -90,6 +95,12 @@ export const api = createApi({
     'MyMessages',
     'SellerMessages',
     'AdminMessages',
+    'MyReview',
+    'SellerReviews',
+    'AdminReviews',
+    'MyComplaints',
+    'SellerComplaints',
+    'AdminComplaints',
   ],
   endpoints: (build) => ({
     getMe: build.query<User, void>({
@@ -713,6 +724,90 @@ export const api = createApi({
       }),
       invalidatesTags: ['AdminMessages'],
     }),
+
+    // Phase 12: reviews (D-14 - verified only, auto-published)
+    getMyReview: build.query<Review | null, string>({
+      query: (orderId) => `/reviews/mine/orders/${orderId}/`,
+      providesTags: ['MyReview'],
+    }),
+    createReview: build.mutation<Review, { orderId: string; rating: number; comment?: string }>({
+      query: ({ orderId, ...body }) => ({
+        url: `/reviews/mine/orders/${orderId}/`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['MyReview'],
+    }),
+    getSellerReviews: build.query<Paginated<SellerReview>, void>({
+      query: () => '/reviews/seller/',
+      providesTags: ['SellerReviews'],
+    }),
+    getAdminReviews: build.query<Paginated<AdminReview>, { is_hidden?: boolean } | void>({
+      query: (params) => ({ url: '/reviews/admin/', params: params ?? {} }),
+      providesTags: ['AdminReviews'],
+    }),
+    hideReview: build.mutation<AdminReview, { id: string; reason: string }>({
+      query: ({ id, reason }) => ({
+        url: `/reviews/admin/${id}/hide/`,
+        method: 'POST',
+        body: { reason },
+      }),
+      invalidatesTags: ['AdminReviews'],
+    }),
+    unhideReview: build.mutation<AdminReview, string>({
+      query: (id) => ({ url: `/reviews/admin/${id}/unhide/`, method: 'POST' }),
+      invalidatesTags: ['AdminReviews'],
+    }),
+
+    // Phase 12: complaints/disputes (D-14 - admin-mediated resolution only)
+    getMyComplaints: build.query<Paginated<Complaint>, void>({
+      query: () => '/complaints/mine/',
+      providesTags: ['MyComplaints'],
+    }),
+    raiseMyComplaint: build.mutation<Complaint, { orderId: string; description: string }>({
+      query: ({ orderId, description }) => ({
+        url: `/complaints/mine/orders/${orderId}/raise/`,
+        method: 'POST',
+        body: { description },
+      }),
+      invalidatesTags: ['MyComplaints'],
+    }),
+    getSellerComplaints: build.query<Paginated<Complaint>, void>({
+      query: () => '/complaints/seller/',
+      providesTags: ['SellerComplaints'],
+    }),
+    raiseSellerComplaint: build.mutation<Complaint, { orderId: string; description: string }>({
+      query: ({ orderId, description }) => ({
+        url: `/complaints/seller/orders/${orderId}/raise/`,
+        method: 'POST',
+        body: { description },
+      }),
+      invalidatesTags: ['SellerComplaints'],
+    }),
+    getAdminComplaints: build.query<Paginated<AdminComplaint>, { status?: string } | void>({
+      query: (params) => ({ url: '/complaints/admin/', params: params ?? {} }),
+      providesTags: ['AdminComplaints'],
+    }),
+    markComplaintInReview: build.mutation<AdminComplaint, string>({
+      query: (id) => ({ url: `/complaints/admin/${id}/mark-in-review/`, method: 'POST' }),
+      invalidatesTags: ['AdminComplaints'],
+    }),
+    resolveComplaint: build.mutation<AdminComplaint, { id: string; resolution_note: string }>({
+      query: ({ id, resolution_note }) => ({
+        url: `/complaints/admin/${id}/resolve/`,
+        method: 'POST',
+        body: { resolution_note },
+      }),
+      invalidatesTags: ['AdminComplaints'],
+    }),
+    rejectComplaint: build.mutation<AdminComplaint, { id: string; resolution_note: string }>({
+      query: ({ id, resolution_note }) => ({
+        url: `/complaints/admin/${id}/reject/`,
+        method: 'POST',
+        body: { resolution_note },
+      }),
+      invalidatesTags: ['AdminComplaints'],
+    }),
   }),
 });
 
@@ -816,4 +911,18 @@ export const {
   useGetAdminThreadsQuery,
   useGetAdminMessagesQuery,
   usePostAdminMessageMutation,
+  useGetMyReviewQuery,
+  useCreateReviewMutation,
+  useGetSellerReviewsQuery,
+  useGetAdminReviewsQuery,
+  useHideReviewMutation,
+  useUnhideReviewMutation,
+  useGetMyComplaintsQuery,
+  useRaiseMyComplaintMutation,
+  useGetSellerComplaintsQuery,
+  useRaiseSellerComplaintMutation,
+  useGetAdminComplaintsQuery,
+  useMarkComplaintInReviewMutation,
+  useResolveComplaintMutation,
+  useRejectComplaintMutation,
 } = api;

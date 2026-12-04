@@ -68,6 +68,8 @@ INSTALLED_APPS = [
     "apps.logistics",
     "apps.notifications",
     "apps.communications",
+    "apps.reviews",
+    "apps.complaints",
     "apps.audit",
 ]
 
@@ -251,6 +253,8 @@ SPECTACULAR_SETTINGS = {
         "NotificationTypeEnum": "apps.notifications.models.NotificationType",
         "MessageSenderRoleEnum": "apps.communications.models.MessageSenderRole",
         "MessageAudienceEnum": "apps.communications.models.MessageAudience",
+        "ComplaintStatusEnum": "apps.complaints.models.ComplaintStatus",
+        "ComplaintRaisedByEnum": "apps.complaints.models.ComplaintRaisedBy",
     },
 }
 API_DOCS_PUBLIC = False  # development.py enables; production requires Super Admin

@@ -69,6 +69,11 @@ class AuditAction:
     SHIPMENT_REDISPATCHED = "shipment.redispatched"
     ORDER_COMPLETED = "order.completed"
     MESSAGE_RELAYED = "communication.message.relayed"
+    REVIEW_HIDDEN = "review.hidden"
+    REVIEW_UNHIDDEN = "review.unhidden"
+    COMPLAINT_MARKED_IN_REVIEW = "complaint.marked_in_review"
+    COMPLAINT_RESOLVED = "complaint.resolved"
+    COMPLAINT_REJECTED = "complaint.rejected"
 
 
 def client_ip(request) -> str | None:

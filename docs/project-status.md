@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-04 · Current phase: **Phase 0-11 finished locally (Phase 1 Docker/GitHub/CI still blocked, see below). Phase 12 NOT started - awaiting instruction.**
+Last updated: 2026-12-04 · Current phase: **Phase 0-12 finished locally (Phase 1 Docker/GitHub/CI still blocked, see below). Phase 13 NOT started - awaiting instruction.**
 Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (named blocker) · NOT RUN (written but never executed).
 
 ## Phase summary
@@ -18,6 +18,7 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
 | Phase 9 - Payments, invoices, commission | **DONE**: Razorpay payment (dev-stub when no real credentials are configured), platform invoices (D-01), flat configurable GST (D-02) and commission (D-04), manual seller payout tracking (D-03) - see detail below |
 | Phase 10 - Dispatch and delivery | **DONE**: `Shipment`/`DeliveryRecord` tracking (FR-LOG-01), seller-fulfilled dispatch/in-transit/delivered/delivery-failed/redispatch, customer confirm-receipt, Super Admin monitoring/override - see detail below |
 | Phase 11 - Communication and notifications | **DONE** (D-16): in-app + dev-only email notifications on the seven key status changes, shared notification bell across all three portals; admin-mediated messaging threads (`communications` app, one per requirement assignment, D-05-enforced routing) wired into the Seller/Customer/Admin RFQ-quotation pages. SMS/WhatsApp stay deferred behind `FEATURE_WHATSAPP`, per D-16 - see detail below |
+| Phase 12 - Ratings, complaints, disputes | **DONE** (D-14): verified order reviews (`reviews` app - one per completed order, auto-published, admin hide/unhide); complaints/disputes (`complaints` app - customer or seller raised on a delivered/completed order, admin-mediated `open -> in_review -> resolved/rejected` resolution, no automated refund/payout) - see detail below |
 
 ## Phase 1 Definition-of-Done checklist
 | Item | Status | Evidence |
@@ -556,20 +557,72 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
   customer-facing assignment endpoint/page for this pass - revisit if customers need to
   message a seller before a quote is submitted.
 
+## Phase 12 detail (2026-12-04, run on macOS + Homebrew PostgreSQL/Redis)
+- **D-14 resolved** via explicit user decision (`AskUserQuestion`, all three "Recommended"
+  options) before any code was written: (1) review eligibility/visibility - verified only,
+  auto-published: a customer may leave one review (rating 1-5 + optional comment) on their
+  own `completed` order; it is public immediately on submission (visible on the seller's
+  listing/profile), and the Super Admin may later hide (never delete) an inappropriate
+  review; (2) complaints/disputes - customer and seller can both raise a complaint on an
+  order, admin-mediated resolution only (`open -> in_review -> resolved/rejected` with a
+  resolution note, no automated refund/payout action - matches the existing manual-
+  settlement-only scope boundary, same as `SellerPayout`); (3) dispute window - a complaint
+  may only be raised once the order has reached `delivered` or `completed`.
+- **Backend**: two new apps. `apps.reviews` - `Review` is a `OneToOneField` on `Order`
+  (the idempotency anchor, same pattern as `Payment`/`Invoice`/`SellerPayout`/
+  `CommunicationThread`), `rating` constrained 1-5 at the DB level
+  (`CheckConstraint`), `is_hidden`/`hidden_reason` for admin moderation.
+  `services.create_review()` rejects a non-`completed` order or a duplicate review
+  (`ValidationError`); `hide_review()`/`unhide_review()` are admin-only and audited
+  (`REVIEW_HIDDEN`/`REVIEW_UNHIDDEN`). Per-audience serializers (D-05): the customer's own
+  view, the seller's view (`order_public_id` only, never the customer's identity), and the
+  admin's view (adds both organisation names, `is_hidden`, `hidden_reason`). Endpoints:
+  `GET/POST reviews/mine/orders/{id}/`, `GET reviews/seller/`, `GET reviews/admin/`
+  (filterable by `is_hidden`), `POST reviews/admin/{id}/hide|unhide/`.
+  `apps.complaints` - `Complaint` has a year-scoped `public_id` (`CMP-YYYY-xxxxx`, via the
+  existing `next_year_scoped_public_id` helper), `raised_by`/`raised_by_role`
+  (customer/seller), and a `status` state machine (`open -> in_review -> resolved/
+  rejected`) with `resolution_note`/`resolved_by`/`resolved_at` set on a terminal
+  transition. `services.raise_complaint()` rejects an order not yet `delivered` or
+  `completed`; `mark_in_review()`/`resolve_complaint()`/`reject_complaint()` are admin-only,
+  reject an already-resolved/rejected complaint, and are each audited
+  (`COMPLAINT_MARKED_IN_REVIEW`/`COMPLAINT_RESOLVED`/`COMPLAINT_REJECTED`). Endpoints
+  mirror the reviews app's three-audience shape: `mine/` and `mine/orders/{id}/raise/`
+  (customer), `seller/` and `seller/orders/{id}/raise/` (seller, ownership-scoped via the
+  existing `orders_for_customer`/`orders_for_seller` selectors - cross-tenant access 404s),
+  `admin/` (filterable by `status`) plus `admin/{id}/mark-in-review|resolve|reject/`.
+- **Frontend**: customer `SupportReviewsPage` (`/customer/support-reviews`, fills the
+  pre-provisioned nav slot) - lists the customer's own complaints, lists delivered/
+  completed orders with a star-rating review form (completed orders) and a "raise a
+  complaint" action (delivered or completed orders). Admin `ComplaintsDisputesPage`
+  (`/admin/complaints-disputes`, same pre-provisioned slot) - complaint list with
+  mark-in-review/resolve/reject actions (resolve/reject require a resolution note), and a
+  review-moderation list with hide (reason required)/unhide. The seller portal had no
+  pre-provisioned Phase 12 nav slot, so `SellerOrdersPage` was extended in place (no new
+  route, consistent with how Phase 10 was built): a delivered/completed order now shows
+  any review received (via `GET reviews/seller/`, matched by `order_public_id`) and a
+  "raise a complaint" action. 14 new RTK Query endpoints/hooks; new `Review`/
+  `SellerReview`/`AdminReview`/`Complaint`/`AdminComplaint`/`ComplaintStatus`/
+  `ComplaintRaisedBy` types. Both pre-provisioned `pending(..., 12)` nav items flipped to
+  `available(...)`.
+
 ## Test and quality results (last run 2026-12-04)
-- Backend: pytest **314 passed / 0 failed / 0 skipped** (~18 s on this machine; 301 prior +
-  13 new for `apps.communications` - audience-based visibility for customer/seller/admin,
-  admin relay reaching the chosen audience, internal notes staying admin-only, lazy thread
-  creation, and the full anonymous/own-thread-only/cross-tenant-404/non-admin/validation
-  set for every new endpoint); coverage **91.77 %** (gate 85 %); Ruff lint + format clean;
-  `makemigrations --check --dry-run` clean. `manage.py check --deploy` against production
-  settings requires real secrets not present in this dev environment
+- Backend: pytest **339 passed / 0 failed / 0 skipped** (~22 s on this machine; 314 prior +
+  25 new across `apps.reviews` and `apps.complaints` - service-layer eligibility rules
+  (completed-only review, delivered/completed-only complaint, duplicate-review and
+  already-resolved-complaint rejection), hidden-review visibility toggling, admin
+  resolution lifecycle, and the full anonymous/own-order-only/cross-tenant-404/non-admin/
+  validation set for every new endpoint); coverage **91.82 %** (gate 85 %); Ruff lint +
+  format clean; `makemigrations --check --dry-run` clean. `manage.py check --deploy`
+  against production settings requires real secrets not present in this dev environment
   (`DJANGO_SECRET_KEY` etc.) - unchanged limitation from earlier phases.
-- Frontend: Vitest **85 passed** (81 prior + 4 new for the `MessageThread` component -
-  seller post/view, seller-cannot-see-customer-side, customer post/view, admin relay to
-  seller); TypeScript clean; ESLint clean; Prettier clean; production build OK (`tsc
-  --noEmit && vite build`, route-level code-split chunks confirmed). No new pages or
-  routes were added for either half of Phase 11.
+- Frontend: Vitest **88 passed** (85 prior + 3 new for `SupportReviewsPage` [customer
+  review + complaint flow], `SellerOrdersPage`'s Phase 12 extension [received-review
+  display + raise-complaint flow], and `ComplaintsDisputesPage` [resolve a complaint, hide
+  a review]; one pre-existing routing test was repointed from the customer portal to the
+  seller portal, since Phase 12 leaves the customer nav with no pending items left to
+  assert on); TypeScript clean; ESLint clean; Prettier clean; production build OK (`tsc
+  --noEmit && vite build`, route-level code-split chunks confirmed for both new pages).
 - Playwright e2e smoke: unchanged from Phase 5 (**5 passed**); Phase 8 backend was
   verified separately against the real backend via `manage.py shell`, see above.
 - Note: on this machine, running backend tests requires `DJANGO_SETTINGS_MODULE=config.settings.testing`
@@ -593,9 +646,8 @@ Python 3.13.15 · Django 5.2.19 · DRF 3.18.3 · simplejwt (see lock) · Celery 
 - Backend `Dockerfile` has no HEALTHCHECK (health is defined in compose).
 
 ## Pending business decisions
-See [requirements/open-business-decisions.md](requirements/open-business-decisions.md) (D-12, D-10, D-13, D-15, D-06, D-08, D-07, D-09, D-01..D-04 and now D-16 resolved; D-05 fully resolved - Phase 5/6/7's public-ID-only scope plus Phase 8's post-order organisation-name reveal; the legal delivery/billing/tax exception list for D-05 is still a separate open item; D-11 data retention still open).
+See [requirements/open-business-decisions.md](requirements/open-business-decisions.md) (D-12, D-10, D-13, D-15, D-06, D-08, D-07, D-09, D-01..D-04, D-16 and now D-14 resolved; D-05 fully resolved - Phase 5/6/7's public-ID-only scope plus Phase 8's post-order organisation-name reveal; the legal delivery/billing/tax exception list for D-05 is still a separate open item; D-11 data retention still open).
 
 ## Next recommended step
-Resolve the GitHub/Docker blockers (push, run CI, fix anything CI finds). Phase 11 is now
-fully done. Approve **Phase 12 - Ratings, complaints, disputes** per the roadmap (needs
-D-14: review eligibility and moderation policy, to be settled first).
+Resolve the GitHub/Docker blockers (push, run CI, fix anything CI finds). Phase 12 is now
+fully done. Approve **Phase 13 - Advanced admin and analytics** per the roadmap.

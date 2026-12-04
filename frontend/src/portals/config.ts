@@ -75,7 +75,7 @@ export const PORTALS: Record<PortalKey, PortalConfig> = {
       available('Quotations', FileText, 'quotations'),
       available('Orders', ShoppingCart, 'orders'),
       available('Payments & invoices', Receipt, 'payments-invoices'),
-      pending('Support & reviews', LifeBuoy, 12),
+      available('Support & reviews', LifeBuoy, 'support-reviews'),
     ],
   },
   seller: {
@@ -110,7 +110,7 @@ export const PORTALS: Record<PortalKey, PortalConfig> = {
       available('Quotations', FileText, 'quotations'),
       available('Orders', ShoppingCart, 'orders'),
       available('Payments & commission', CreditCard, 'payments-commission'),
-      pending('Complaints & disputes', LifeBuoy, 12),
+      available('Complaints & disputes', LifeBuoy, 'complaints-disputes'),
       pending('Analytics', BarChart3, 13),
       // Deferred per open decision D-12: a single super_admin role is used until a
       // second admin role is actually needed.

@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Rule: complete and verify one phase, update `docs/project-status.md`, then wait for approval before the next. Phase 0-11 are complete; **Phase 12 has not been started.**
+Rule: complete and verify one phase, update `docs/project-status.md`, then wait for approval before the next. Phase 0-12 are complete; **Phase 13 has not been started.**
 
 | Phase | Scope | Key deliverables | Depends on decisions |
 |---|---|---|---|
@@ -16,7 +16,7 @@ Rule: complete and verify one phase, update `docs/project-status.md`, then wait 
 | **9 - Payments, invoices, commission** ✅ | Razorpay payment (dev-stub pending real credentials), flat configurable GST, ReportLab PDF invoices, flat configurable commission, manual seller payout tracking | `payments` | **D-01..D-04** (resolved) |
 | **10 - Dispatch and delivery** ✅ | Shipments, delivery tracking and confirmation, completion | `logistics` | - |
 | **11 - Communication and notifications** ✅ | In-app + email, admin-mediated messages, provider interfaces/flags; SMS/WhatsApp when approved | `communications` ✅, `notifications` ✅ | D-16 (resolved) |
-| **12 - Ratings, complaints, disputes** | Verified reviews, complaints, dispute resolution, admin intervention | `reviews`, `complaints` | D-14 |
+| **12 - Ratings, complaints, disputes** ✅ | Verified reviews (auto-published, admin hide/unhide), complaints/disputes (customer or seller raised, admin-mediated resolution) | `reviews` ✅, `complaints` ✅ | **D-14** (resolved) |
 | **13 - Advanced admin and analytics** | KPI dashboards (Recharts), reports/exports, settings UI, rules-based matching | `analytics` | - |
 | **14 - Security, performance, QA** | Full security/authorization/privacy testing, pen test, load + concurrency tests, UI/UX review, E2E, **backup restore drill** | reports, fixes | D-18 |
 | **15 - Production deployment and UAT** | Approved AWS provisioning, deployment, domain, HTTPS, monitoring, UAT, handover, release docs | live system | D-17, D-19, D-21 |

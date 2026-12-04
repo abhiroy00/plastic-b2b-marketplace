@@ -678,3 +678,53 @@ export interface AdminThread {
   message_count: number;
   created_at: string;
 }
+
+// ---- Phase 12: reviews and complaints (D-14) ----
+
+/** The customer's own review on their own order. */
+export interface Review {
+  id: string;
+  order: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+}
+
+/** What the seller sees of a review on their own order - never the
+ * customer's identity (D-05), only the order's public ID. */
+export interface SellerReview {
+  id: string;
+  order_public_id: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+}
+
+export interface AdminReview extends SellerReview {
+  customer_organization_name: string;
+  seller_organization_name: string;
+  is_hidden: boolean;
+  hidden_reason: string;
+}
+
+export type ComplaintStatus = 'open' | 'in_review' | 'resolved' | 'rejected';
+export type ComplaintRaisedBy = 'customer' | 'seller';
+
+/** What the customer or seller sees of a complaint on their own order. */
+export interface Complaint {
+  id: string;
+  public_id: string;
+  order: string;
+  order_public_id: string;
+  raised_by_role: ComplaintRaisedBy;
+  description: string;
+  status: ComplaintStatus;
+  resolution_note: string;
+  resolved_at: string | null;
+  created_at: string;
+}
+
+export interface AdminComplaint extends Complaint {
+  customer_organization_name: string;
+  seller_organization_name: string;
+}

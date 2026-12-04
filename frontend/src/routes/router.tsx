@@ -33,6 +33,8 @@ const SellerOrdersPage = lazy(() => import('@/features/seller/SellerOrdersPage')
 const AdminOrdersPage = lazy(() => import('@/features/admin/OrdersPage'));
 const CustomerPaymentsPage = lazy(() => import('@/features/customer/PaymentsPage'));
 const AdminPaymentsPage = lazy(() => import('@/features/admin/PaymentsPage'));
+const SupportReviewsPage = lazy(() => import('@/features/customer/SupportReviewsPage'));
+const ComplaintsDisputesPage = lazy(() => import('@/features/admin/ComplaintsDisputesPage'));
 
 function authPage(Element: ComponentType): RouteObject['element'] {
   return (
@@ -54,6 +56,7 @@ const PORTAL_EXTRA_ROUTES: Partial<Record<PortalKey, RouteObject[]>> = {
     { path: 'quotations', element: <QuotationsPage /> },
     { path: 'orders', element: <MyOrdersPage /> },
     { path: 'payments-invoices', element: <CustomerPaymentsPage /> },
+    { path: 'support-reviews', element: <SupportReviewsPage /> },
   ],
   seller: [
     { path: 'profile', element: <AccountPage /> },
@@ -71,6 +74,7 @@ const PORTAL_EXTRA_ROUTES: Partial<Record<PortalKey, RouteObject[]>> = {
     { path: 'quotations', element: <QuotationReviewPage /> },
     { path: 'orders', element: <AdminOrdersPage /> },
     { path: 'payments-commission', element: <AdminPaymentsPage /> },
+    { path: 'complaints-disputes', element: <ComplaintsDisputesPage /> },
   ],
 };
 

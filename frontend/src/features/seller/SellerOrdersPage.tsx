@@ -1,12 +1,14 @@
-import { Loader2, Truck } from 'lucide-react';
+import { Loader2, MessageSquareWarning, Truck } from 'lucide-react';
 import { useState } from 'react';
 import {
   useDispatchOrderMutation,
   useGetSellerOrdersQuery,
+  useGetSellerReviewsQuery,
   useGetSellerShipmentsQuery,
   useMarkShipmentDeliveredMutation,
   useMarkShipmentDeliveryFailedMutation,
   useMarkShipmentInTransitMutation,
+  useRaiseSellerComplaintMutation,
   useRedispatchOrderMutation,
 } from '@/api/api';
 import { EmptyState } from '@/components/EmptyState';
@@ -150,6 +152,66 @@ function MarkDeliveryFailedAction({ orderId }: { orderId: string }) {
   );
 }
 
+function RaiseComplaintAction({ orderId }: { orderId: string }) {
+  const [raise, { isLoading, error }] = useRaiseSellerComplaintMutation();
+  const [open, setOpen] = useState(false);
+  const [description, setDescription] = useState('');
+
+  if (!open) {
+    return (
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <MessageSquareWarning /> Raise a complaint
+      </Button>
+    );
+  }
+
+  async function submit() {
+    const result = await raise({ orderId, description: description.trim() });
+    if (!('error' in result)) {
+      setOpen(false);
+      setDescription('');
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      {error && <Alert variant="destructive">{getErrorMessage(error)}</Alert>}
+      <textarea
+        aria-label="Complaint description"
+        className="min-h-20 w-full rounded-md border border-input bg-card px-3 py-2 text-sm"
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        placeholder="Describe the issue…"
+      />
+      <div className="flex gap-2">
+        <Button
+          type="button"
+          size="sm"
+          disabled={isLoading || !description.trim()}
+          onClick={submit}
+        >
+          {isLoading && <Loader2 className="animate-spin" />} Submit
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function OrderReview({ orderPublicId }: { orderPublicId: string }) {
+  const reviews = useGetSellerReviewsQuery();
+  const review = reviews.data?.results.find((r) => r.order_public_id === orderPublicId);
+  if (!review) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      Customer rating: {'★'.repeat(review.rating)}
+      {review.comment && ` · ${review.comment}`}
+    </p>
+  );
+}
+
 function ShipmentTracking({ orderId }: { orderId: string }) {
   const shipments = useGetSellerShipmentsQuery(orderId);
   const latest = shipments.data?.[0];
@@ -220,17 +282,25 @@ function OrderCard({ order }: { order: SellerOrder }) {
           </div>
         )}
         {order.status === 'delivery_failed' && <RedispatchAction orderId={order.id} />}
+        {(order.status === 'delivered' || order.status === 'completed') && (
+          <>
+            <OrderReview orderPublicId={order.order_public_id} />
+            <RaiseComplaintAction orderId={order.id} />
+          </>
+        )}
       </CardContent>
     </Card>
   );
 }
 
 /** Seller's own orders (Phase 8 FR-ORD-01/02, Phase 10 FR-LOG-01 dispatch and
- * delivery). The seller fulfils their own orders: dispatch, mark in transit/
- * delivered, mark delivery failed, redispatch. Cancellation and payment
- * state stay admin-only. D-05: the customer's organisation name is shown,
- * never contact details or a delivery address - no courier/ERP integration
- * exists, so carrier/tracking fields are free text entered here. */
+ * delivery, Phase 12 D-14 reviews/complaints). The seller fulfils their own
+ * orders: dispatch, mark in transit/delivered, mark delivery failed,
+ * redispatch, view a received review, and raise a complaint once delivered.
+ * Cancellation and payment state stay admin-only. D-05: the customer's
+ * organisation name is shown, never contact details or a delivery address -
+ * no courier/ERP integration exists, so carrier/tracking fields are free
+ * text entered here. */
 export default function SellerOrdersPage() {
   const orders = useGetSellerOrdersQuery();
 

@@ -4,6 +4,45 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
 
 ## [Unreleased]
 
+### Added - Phase 12 (Ratings, complaints, disputes)
+- D-14 resolved (`AskUserQuestion`, all "Recommended" options): (1) reviews -
+  verified only, auto-published: one review per `completed` order, public
+  on submission, admin may hide/unhide (never delete); (2) complaints/
+  disputes - customer and seller can both raise one, admin-mediated
+  resolution only (`open -> in_review -> resolved/rejected`, no automated
+  refund/payout); (3) dispute window - raisable only once `delivered` or
+  `completed`.
+- New `apps.reviews` app: `Review` (`OneToOneField` on `Order`, the
+  idempotency anchor), `rating` 1-5 (DB `CheckConstraint`), admin
+  hide/unhide with audit (`REVIEW_HIDDEN`/`REVIEW_UNHIDDEN`). Per-audience
+  serializers (D-05): customer's own, seller's (no customer identity),
+  admin's (both org names + moderation fields). Endpoints: `GET/POST
+  reviews/mine/orders/{id}/`, `GET reviews/seller/`, `GET reviews/admin/`,
+  `POST reviews/admin/{id}/hide|unhide/`.
+- New `apps.complaints` app: `Complaint` (`CMP-YYYY-xxxxx` public ID,
+  `raised_by_role` customer/seller, admin-only state machine with
+  `resolution_note`/`resolved_by`/`resolved_at`), audited
+  (`COMPLAINT_MARKED_IN_REVIEW`/`COMPLAINT_RESOLVED`/`COMPLAINT_REJECTED`).
+  Endpoints mirror the reviews app's three-audience shape: `mine/` +
+  `mine/orders/{id}/raise/`, `seller/` + `seller/orders/{id}/raise/`,
+  `admin/` + `admin/{id}/mark-in-review|resolve|reject/`.
+- Frontend: customer `SupportReviewsPage` (`/customer/support-reviews`) -
+  own complaints list, review form on completed orders, raise-complaint
+  action on delivered/completed orders. Admin `ComplaintsDisputesPage`
+  (`/admin/complaints-disputes`) - complaint resolution actions and review
+  moderation (hide/unhide). Seller `SellerOrdersPage` extended in place (no
+  new route, no pre-provisioned nav slot) with a received-review display
+  and a raise-complaint action. Both pre-provisioned Phase 12 nav items
+  flipped from pending to available. 14 new RTK Query endpoints/hooks; new
+  `Review`/`SellerReview`/`AdminReview`/`Complaint`/`AdminComplaint`/
+  `ComplaintStatus`/`ComplaintRaisedBy` types.
+- Backend: 339 tests pass (25 new for `apps.reviews`/`apps.complaints`),
+  91.82% coverage (gate 85%), Ruff lint+format clean, no migration drift.
+  Frontend: 88 tests pass (3 new, 1 pre-existing test repointed from the
+  customer to the seller portal since Phase 12 leaves the customer nav
+  with no pending items to assert on), TypeScript/ESLint/Prettier clean,
+  production build OK.
+
 ### Added - Phase 11 (Communication and notifications), communications half
 - New `apps.communications` app closes the gap flagged below: admin-mediated
   messaging threads, one `CommunicationThread` per `RequirementAssignment`

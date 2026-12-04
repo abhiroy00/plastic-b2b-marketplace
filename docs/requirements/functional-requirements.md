@@ -52,7 +52,7 @@ IDs are stable references for traceability. **Status** shows delivery against th
 | FR-COM-02 | SMS, real-time messaging, WhatsApp via provider interfaces and flags | adv. | ⏳ |
 
 ## FR-QA Reviews, complaints, disputes
-| FR-QA-01 | Verified order reviews; complaints/tickets; disputes and admin intervention | 12 | ⏳ |
+| FR-QA-01 | Verified order reviews (completed orders only, auto-published, admin hide/unhide); complaints/disputes (customer or seller raised, delivered/completed orders only, admin-mediated resolution) | 12 | ✅ |
 |---|---|---|---|
 
 ## FR-ADM Super Admin
