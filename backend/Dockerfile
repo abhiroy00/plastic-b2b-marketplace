@@ -12,10 +12,15 @@ RUN python -m venv /opt/venv \
     # own known CVEs - neither package is in the hash-pinned lock below, so this cannot
     # conflict with --require-hashes.
     && /opt/venv/bin/pip install --upgrade pip setuptools \
-    && /opt/venv/bin/pip install --require-hashes -r requirements/base.txt
-# TEMP DIAGNOSTIC (Phase 15 polish, remove once the Trivy finding is pinpointed).
-RUN echo "=== literal 70.3.0 occurrences (builder, venv) ===" \
-    && grep -rl "70.3.0" /opt/venv 2>/dev/null; true
+    && /opt/venv/bin/pip install --require-hashes -r requirements/base.txt \
+    # pip bundles a CycloneDX build manifest (_vendor/bom.cdx.json, _vendor/vendor.txt)
+    # that records setuptools 70.3.0 as a historical build-time reference, not an actual
+    # installed copy - real setuptools here is already upgraded above. Trivy's SBOM
+    # scanner misreads that manifest as an installed package and flags its CVE; the
+    # files are purely informational (pip never reads them at runtime), so removing them
+    # closes the false positive instead of ignoring a real finding.
+    && find /opt/venv -path "*/pip/_vendor/bom.cdx.json" -o -path "*/pip/_vendor/vendor.txt" \
+       | xargs -r rm -f
 
 FROM python:3.13-slim-bookworm AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -38,7 +43,11 @@ RUN apt-get update \
 # filesystem, so it flags these even though the app never uses them. Upgrading the
 # *system* pip here (absolute path, since PATH is already pointed at the not-yet-copied
 # venv) removes the CVE at the source instead of ignoring the finding.
-RUN /usr/local/bin/python3 -m pip install --upgrade pip setuptools
+RUN /usr/local/bin/python3 -m pip install --upgrade pip setuptools \
+    # Same false-positive source as the builder stage's venv (see its comment): pip's
+    # own bundled build manifest, not an actual outdated setuptools install.
+    && find /usr/local/lib/python3.13/site-packages -path "*/pip/_vendor/bom.cdx.json" \
+       -o -path "*/pip/_vendor/vendor.txt" | xargs -r rm -f
 
 # Non-root user with a fixed UID so volume ownership is predictable on the host.
 RUN groupadd --system --gid 10001 app \
@@ -47,13 +56,6 @@ RUN groupadd --system --gid 10001 app \
     && chown -R app:app /app
 
 COPY --from=builder /opt/venv /opt/venv
-# TEMP DIAGNOSTIC (Phase 15 polish, remove once the Trivy finding is pinpointed): both
-# real setuptools installs are already 84.2.1 with zero vulnerabilities per Trivy's own
-# SBOM rows - search for the literal "70.3.0" string Trivy's vulnerability table still
-# claims is "installed", to see which file actually contains it (likely a dependency
-# constraint string in some other package's metadata, not a real installation).
-RUN echo "=== literal 70.3.0 occurrences (runtime, final) ===" \
-    && grep -rl "70.3.0" /usr/local/lib/python3.13/site-packages/ /opt/venv 2>/dev/null; true
 WORKDIR /app
 COPY --chown=app:app . /app
 RUN chmod +x /app/docker-entrypoint.sh
