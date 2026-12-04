@@ -14,8 +14,8 @@ RUN python -m venv /opt/venv \
     && /opt/venv/bin/pip install --upgrade pip setuptools \
     && /opt/venv/bin/pip install --require-hashes -r requirements/base.txt
 # TEMP DIAGNOSTIC (Phase 15 polish, remove once the Trivy finding is pinpointed).
-RUN echo "=== setuptools metadata locations (builder, incl. venv) ===" \
-    && find / -xdev -iname "setuptools*" \( -iname "*.dist-info" -o -iname "*.egg-info" -o -iname "*.egg-link" \) 2>/dev/null; true
+RUN echo "=== literal 70.3.0 occurrences (builder, venv) ===" \
+    && grep -rl "70.3.0" /opt/venv 2>/dev/null; true
 
 FROM python:3.13-slim-bookworm AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -39,11 +39,6 @@ RUN apt-get update \
 # *system* pip here (absolute path, since PATH is already pointed at the not-yet-copied
 # venv) removes the CVE at the source instead of ignoring the finding.
 RUN /usr/local/bin/python3 -m pip install --upgrade pip setuptools
-# TEMP DIAGNOSTIC (Phase 15 polish, remove once the Trivy finding is pinpointed): list
-# every setuptools metadata location in this stage's filesystem, dist-info AND the
-# older egg-info/egg-link format (which the first diagnostic pass may have missed).
-RUN echo "=== setuptools metadata locations (runtime, system) ===" \
-    && find / -xdev -iname "setuptools*" \( -iname "*.dist-info" -o -iname "*.egg-info" -o -iname "*.egg-link" \) 2>/dev/null; true
 
 # Non-root user with a fixed UID so volume ownership is predictable on the host.
 RUN groupadd --system --gid 10001 app \
@@ -52,6 +47,13 @@ RUN groupadd --system --gid 10001 app \
     && chown -R app:app /app
 
 COPY --from=builder /opt/venv /opt/venv
+# TEMP DIAGNOSTIC (Phase 15 polish, remove once the Trivy finding is pinpointed): both
+# real setuptools installs are already 84.2.1 with zero vulnerabilities per Trivy's own
+# SBOM rows - search for the literal "70.3.0" string Trivy's vulnerability table still
+# claims is "installed", to see which file actually contains it (likely a dependency
+# constraint string in some other package's metadata, not a real installation).
+RUN echo "=== literal 70.3.0 occurrences (runtime, final) ===" \
+    && grep -rl "70.3.0" /usr/local/lib/python3.13/site-packages/ /opt/venv 2>/dev/null; true
 WORKDIR /app
 COPY --chown=app:app . /app
 RUN chmod +x /app/docker-entrypoint.sh
