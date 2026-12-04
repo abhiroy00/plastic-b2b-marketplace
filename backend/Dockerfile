@@ -14,8 +14,8 @@ RUN python -m venv /opt/venv \
     && /opt/venv/bin/pip install --upgrade pip setuptools \
     && /opt/venv/bin/pip install --require-hashes -r requirements/base.txt
 # TEMP DIAGNOSTIC (Phase 15 polish, remove once the Trivy finding is pinpointed).
-RUN echo "=== setuptools dist-info locations (builder, incl. venv) ===" \
-    && find / -xdev -iname "setuptools-*" -path "*dist-info*" 2>/dev/null; true
+RUN echo "=== setuptools metadata locations (builder, incl. venv) ===" \
+    && find / -xdev -iname "setuptools*" \( -iname "*.dist-info" -o -iname "*.egg-info" -o -iname "*.egg-link" \) 2>/dev/null; true
 
 FROM python:3.13-slim-bookworm AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -40,9 +40,10 @@ RUN apt-get update \
 # venv) removes the CVE at the source instead of ignoring the finding.
 RUN /usr/local/bin/python3 -m pip install --upgrade pip setuptools
 # TEMP DIAGNOSTIC (Phase 15 polish, remove once the Trivy finding is pinpointed): list
-# every setuptools dist-info location in this stage's filesystem.
-RUN echo "=== setuptools dist-info locations (runtime, system) ===" \
-    && find / -xdev -iname "setuptools-*" -path "*dist-info*" 2>/dev/null; true
+# every setuptools metadata location in this stage's filesystem, dist-info AND the
+# older egg-info/egg-link format (which the first diagnostic pass may have missed).
+RUN echo "=== setuptools metadata locations (runtime, system) ===" \
+    && find / -xdev -iname "setuptools*" \( -iname "*.dist-info" -o -iname "*.egg-info" -o -iname "*.egg-link" \) 2>/dev/null; true
 
 # Non-root user with a fixed UID so volume ownership is predictable on the host.
 RUN groupadd --system --gid 10001 app \
