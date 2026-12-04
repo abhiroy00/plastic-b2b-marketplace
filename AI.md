@@ -671,15 +671,22 @@ than trusting this snapshot.
 
 ## 8. Known blockers / limitations (do not silently claim these are fixed)
 
-1. **GitHub**: the repository has a remote (`origin`) and has been pushed through Phase 13
-   (`main`, commit `15c1222`); D-20 (org vs personal account) is still open. CI has never
-   actually run against this remote (see item 3).
-2. **Docker**: Docker Desktop is present on the current machine but the full
-   `docker compose --profile full` stack has never been built/run end-to-end here (local
-   dev used native PostgreSQL/Redis instead). Image builds, Nginx config test, Trivy,
-   Gitleaks and container-hardening claims are **unverified** until a clean Docker run or
-   CI executes them.
-3. **No GitHub CI has ever actually run** (workflows exist and validate as YAML only).
+1. ~~**GitHub**: ... CI has never actually run~~ **RESOLVED 2026-12-04**: `gh` is installed
+   and authenticated; the repository has a remote (`origin`,
+   `abhiroy00/plastic-b2b-marketplace`) and `main` is current. D-20 (org vs personal
+   account) is still open - the repo currently lives under a personal account.
+2. **Docker**: the local session's Docker daemon is not running (socket unreachable), so
+   `docker compose --profile full` still hasn't been run end-to-end *in this session*.
+   **But GitHub Actions CI runs real Docker on a Ubuntu runner on every push, and has
+   been doing so since at least Phase 10** (`gh run list` shows it) - its "Infrastructure"
+   job already executes Compose config validation, both image builds, the Nginx config
+   test, and the non-root container check, and **those have been passing**. Its Trivy
+   backend-image scan was the one consistently-failing step (6 HIGH CVEs - unpatched
+   Debian OS packages plus `setuptools`/`urllib3`/`msgpack` vendored inside the base
+   image's old `pip`) - fixed this pass in `backend/Dockerfile` (`apt-get upgrade` +
+   `pip install --upgrade pip setuptools`), not yet re-confirmed by a new CI run. Gitleaks
+   and the Shell/CloudFormation lint steps have never run, because the workflow
+   short-circuits the job once Trivy fails first.
 4. **ClamAV is not installed locally** - every file upload in local testing is honestly
    marked `scan_status: "skipped_dev"`, never `"clean"`. The scanning code is fail-closed
    and production refuses to start with scanning disabled, but genuine virus-scanning has

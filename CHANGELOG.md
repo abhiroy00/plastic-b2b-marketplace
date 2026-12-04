@@ -4,6 +4,21 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
 
 ## [Unreleased]
 
+### Fixed - CI/Docker blocker (discovered and fixed 2026-12-04)
+- Discovered `gh` is now installed and authenticated, and that GitHub Actions CI has
+  actually been running (and mostly passing) on every push since at least Phase 10 -
+  contradicting stale "GitHub/Docker/CI blocked" wording in the docs, now corrected.
+- The one real, consistently-failing CI step was the backend Docker image's Trivy scan:
+  6 HIGH-severity CVEs from unpatched Debian OS packages (`libpam-modules`, `libzstd1`,
+  `zlib1g`) and from `setuptools`/`urllib3`/`msgpack` vendored inside the base image's own
+  outdated `pip`. Fixed in `backend/Dockerfile`: added `apt-get upgrade` in the runtime
+  stage and `pip install --upgrade pip setuptools` before the hash-pinned requirements
+  install in the builder stage (neither package is in the hash-pinned lock, so this
+  cannot conflict with `--require-hashes`).
+- Gitleaks and the Shell/CloudFormation lint CI steps have never actually run, because
+  the workflow short-circuits once Trivy fails earlier in the same job - they run for the
+  first time once this fix is confirmed by a new CI run.
+
 ### Added - Phase 15 (Production deployment and UAT) - prep-only, no AWS calls
 - Scope resolved via `AskUserQuestion`: D-17/D-19/D-20/D-21 are still open and
   CLAUDE.md keeps production deployment disabled without explicit approval, so

@@ -7,6 +7,11 @@ WORKDIR /build
 COPY requirements/base.txt requirements/base.txt
 # Hash-pinned lock file: installation fails if any artefact differs from the lock.
 RUN python -m venv /opt/venv \
+    # Upgrade pip/setuptools first: the base image's bundled pip vendors its own copies
+    # of setuptools/urllib3/msgpack, which lag behind and trip the Trivy CI scan on their
+    # own known CVEs - neither package is in the hash-pinned lock below, so this cannot
+    # conflict with --require-hashes.
+    && /opt/venv/bin/pip install --upgrade pip setuptools \
     && /opt/venv/bin/pip install --require-hashes -r requirements/base.txt
 
 FROM python:3.13-slim-bookworm AS runtime
@@ -17,6 +22,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     STATIC_ROOT=/app/staticfiles \
     MEDIA_ROOT=/app/media \
     PRIVATE_MEDIA_ROOT=/app/private_media
+
+# Pull in Debian security patches released after this base image was built (e.g.
+# libpam-modules/libzstd1/zlib1g CVEs the Trivy CI scan catches) - the base image tag
+# itself is not repinned often enough to carry these automatically.
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
 
 # Non-root user with a fixed UID so volume ownership is predictable on the host.
 RUN groupadd --system --gid 10001 app \
