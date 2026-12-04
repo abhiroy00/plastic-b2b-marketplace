@@ -9,17 +9,17 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-FROM nginx:1.28-alpine AS runtime
-# Pull in Alpine security patches released after this base image tag was built (openssl,
-# curl, libxml2, busybox, zlib, etc. - the Trivy CI scan catches these) - the base image
-# tag is not repinned often enough to carry them automatically. This fixes every CVE the
-# CI Trivy scan finds here EXCEPT nginx itself: nginx is installed by the upstream
-# Dockerfile from nginx.org's own apk package repository, not Alpine's, and as of this
-# commit nginx.org's own repo for this image's branch still serves only 1.28.3-r1 (no
-# patched r8+ build exists there yet - confirmed directly against their live APKINDEX,
-# not a local misconfiguration). See docs/security/security-checklist.md for the
-# tracked, honest status of this one remaining finding; it needs an upstream nginx.org
-# release or a deliberate base-image decision, not another Dockerfile change.
+# mainline, not stable (1.28.x): nginx.org's own apk repo for the 1.28.x "stable" branch
+# had not published a patched build for several real CVEs (incl. one CRITICAL) as of
+# 2026-12-04, confirmed against their live APKINDEX - see git history and
+# docs/security/security-checklist.md for the investigation. mainline (nginx 1.31.x at
+# the time of this change) carries the upstream fixes already merged into current code,
+# and nginx itself documents mainline as safe for production use; the client can revisit
+# this decision later if a conservative "stable" branch is preferred once nginx.org
+# re-patches it.
+FROM nginx:mainline-alpine AS runtime
+# Pull in Alpine security patches released after this base image tag was built - the
+# base image tag is not repinned often enough to carry them automatically.
 RUN apk update && apk upgrade --no-cache
 # Remove the default site; our templates are rendered by the stock envsubst entrypoint.
 RUN rm -f /etc/nginx/conf.d/default.conf

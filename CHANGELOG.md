@@ -17,15 +17,20 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
   cannot conflict with `--require-hashes`).
 - Confirmed via a real CI run: the backend image's Trivy scan now passes, and this let
   Gitleaks secret scanning run for the first time (and pass).
-- The edge (nginx) image's Trivy scan has one remaining, real, confirmed finding that is
-  NOT fixable from this Dockerfile: nginx 1.28.3 CRITICAL/HIGH CVEs that nginx.org's own
-  apk package repository (the official image installs nginx from there, not Alpine's
-  distro repo) has not yet published a patched build for in this branch - verified
-  directly against nginx.org's live package index. See
-  docs/security/security-checklist.md for the full writeup; it needs an upstream release
-  or a deliberate base-image/release-line decision, not another local workaround. The
-  Trivy repository/IaC scan and the Shell/CloudFormation lint CI step still haven't run,
-  because the job stops at this still-failing step.
+- The edge (nginx) image's Trivy scan had one remaining, real, confirmed finding: nginx
+  1.28.3 CRITICAL/HIGH CVEs that nginx.org's own apk package repository (the official
+  image installs nginx from there, not Alpine's distro repo) had not published a patched
+  build for on the "stable" branch - verified directly against nginx.org's live package
+  index. The Trivy repository/IaC scan and the Shell/CloudFormation lint CI step still
+  haven't run, because the job stops at the first still-failing step.
+- At the user's explicit instruction ("nginx mainline-alpine try kr do"), switched
+  `frontend/Dockerfile`'s base image from `nginx:1.28-alpine` to `nginx:mainline-alpine`
+  (nginx 1.31.10-r1 on Alpine 3.24 - the newest build nginx.org's own mainline apk repo
+  publishes, confirmed against its live package index and against `nginxinc/docker-nginx`'s
+  Dockerfile source). This is a genuine stable->mainline version-line change, not a
+  same-release patch, and is recorded as a deliberate, user-approved substitution. Whether
+  it clears Trivy's specific CVE findings is pending the next CI run - see
+  docs/security/security-checklist.md.
 
 ### Added - Phase 15 (Production deployment and UAT) - prep-only, no AWS calls
 - Scope resolved via `AskUserQuestion`: D-17/D-19/D-20/D-21 are still open and
