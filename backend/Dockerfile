@@ -13,6 +13,9 @@ RUN python -m venv /opt/venv \
     # conflict with --require-hashes.
     && /opt/venv/bin/pip install --upgrade pip setuptools \
     && /opt/venv/bin/pip install --require-hashes -r requirements/base.txt
+# TEMP DIAGNOSTIC (Phase 15 polish, remove once the Trivy finding is pinpointed).
+RUN echo "=== setuptools dist-info locations (builder, incl. venv) ===" \
+    && find / -xdev -iname "setuptools-*" -path "*dist-info*" 2>/dev/null; true
 
 FROM python:3.13-slim-bookworm AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -36,6 +39,10 @@ RUN apt-get update \
 # *system* pip here (absolute path, since PATH is already pointed at the not-yet-copied
 # venv) removes the CVE at the source instead of ignoring the finding.
 RUN /usr/local/bin/python3 -m pip install --upgrade pip setuptools
+# TEMP DIAGNOSTIC (Phase 15 polish, remove once the Trivy finding is pinpointed): list
+# every setuptools dist-info location in this stage's filesystem.
+RUN echo "=== setuptools dist-info locations (runtime, system) ===" \
+    && find / -xdev -iname "setuptools-*" -path "*dist-info*" 2>/dev/null; true
 
 # Non-root user with a fixed UID so volume ownership is predictable on the host.
 RUN groupadd --system --gid 10001 app \
