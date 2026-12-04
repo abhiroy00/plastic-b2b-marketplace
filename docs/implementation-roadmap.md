@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Rule: complete and verify one phase, update `docs/project-status.md`, then wait for approval before the next. Phase 0-14 are complete to the extent a single sandboxed environment allows (Phase 14's pen test and Linux load test are honestly NOT RUN, deferred to Phase 15 - see status); **Phase 15 has not been started.**
+Rule: complete and verify one phase, update `docs/project-status.md`, then wait for approval before the next. Phase 0-14 are complete to the extent a single sandboxed environment allows (Phase 14's pen test and Linux load test are honestly NOT RUN). **Phase 15 is PREP-ONLY** (UAT plan, release checklist, handover template drafted; no AWS resource provisioned, no deployment attempted) **- its actual deliverable (a live system) has not been started**, pending D-17/D-19/D-20/D-21 and explicit deployment approval.
 
 | Phase | Scope | Key deliverables | Depends on decisions |
 |---|---|---|---|
@@ -19,7 +19,7 @@ Rule: complete and verify one phase, update `docs/project-status.md`, then wait 
 | **12 - Ratings, complaints, disputes** ✅ | Verified reviews (auto-published, admin hide/unhide), complaints/disputes (customer or seller raised, admin-mediated resolution) | `reviews` ✅, `complaints` ✅ | **D-14** (resolved) |
 | **13 - Advanced admin and analytics** ✅ | KPI dashboards (Recharts), CSV reports/exports, audit log UI, generic settings UI, rules-based matching (suggestion only) | `analytics` ✅ | - |
 | **14 - Security, performance, QA** ⚠️ PARTIAL | Security/authorization/privacy re-audit ✅, backup restore drill ✅ (dev-scale), E2E expanded ✅, UI/UX review ✅; pen test ❌ NOT RUN (needs an independent third party) and Linux/Gunicorn load test ❌ NOT RUN (needs Phase 15's deployment target) - both deferred to Phase 15 before go-live | reports, fixes | D-18 (resolved) |
-| **15 - Production deployment and UAT** | Approved AWS provisioning, deployment, domain, HTTPS, monitoring, UAT, handover, release docs | live system | D-17, D-19, D-21 |
+| **15 - Production deployment and UAT** ⚠️ PREP-ONLY | UAT plan ✅ drafted, release checklist ✅ drafted, handover template ✅ drafted, existing CloudFormation/CI-CD re-confirmed (`cfn-lint` clean) ✅; **AWS provisioning, deployment, domain, HTTPS, monitoring, real UAT ❌ NOT STARTED** - blocked on D-17/D-19/D-20/D-21 and explicit deployment approval (no AWS command has been run) | live system | D-17, D-19, D-20, D-21 |
 
 ## Standing requirements for every phase
 Privacy gate (see security checklist) · tests incl. cross-tenant + privacy · audit of sensitive actions · Decimal money · docs + status + changelog updated · CI green · no production deployment without explicit approval.

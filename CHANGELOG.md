@@ -4,6 +4,22 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
 
 ## [Unreleased]
 
+### Added - Phase 15 (Production deployment and UAT) - prep-only, no AWS calls
+- Scope resolved via `AskUserQuestion`: D-17/D-19/D-20/D-21 are still open and
+  CLAUDE.md keeps production deployment disabled without explicit approval, so
+  only non-AWS prep work was done this phase - its real deliverable (a live
+  system) is **not started**.
+- `docs/testing/uat-plan.md`: full UAT scenario checklist (customer/seller/
+  admin), tester roles, defect severity/exit criteria. Not executed.
+- `docs/deployment/release-checklist.md`: ordered go-live sequence with the
+  pen test/load test and D-17/D-19/D-20/D-21 as explicit hard blockers. Not
+  executed.
+- `docs/handover.md`: handover template, left as `TBD` throughout since no
+  handover has happened.
+- Re-confirmed the Phase 1-drafted AWS CloudFormation templates still lint
+  clean (`cfn-lint`, no findings). No AWS resource provisioned, no AWS command
+  run, no deployment attempted.
+
 ### Added - Phase 14 (Security, performance, QA)
 - D-18 resolved via `AskUserQuestion`: backup RPO 24h / RTO 4h.
 - Security/privacy/authorization re-audit (pip-audit, Bandit, npm audit,

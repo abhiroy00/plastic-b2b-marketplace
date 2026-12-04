@@ -7,7 +7,7 @@ scratch. Read this file first, then `CLAUDE.md` (binding project rules), then
 summarizes). If anything here conflicts with `CLAUDE.md` or `docs/project-status.md`, those
 two win - this file is a snapshot/summary, they are the live source of truth.
 
-Last synchronized with project state: **2026-12-04, end of Phase 14 (see §6e/§4)**.
+Last synchronized with project state: **2026-12-04, Phase 15 prep-only (see §6f/§4) - Phase 15's actual deliverable (a live system) is NOT started.**
 
 ---
 
@@ -86,7 +86,7 @@ restrictions, and the Definition of Done. The rest of this file assumes you have
   `apps.core.uploads.validate_upload` (size/magic-bytes/extension check);
   `apps.core.malware_scan` (ClamAV/clamd, fail-closed).
 
-## 4. Phase-by-phase summary (Phase 0-14 done, 14 partial - see §6e; Phase 15 next)
+## 4. Phase-by-phase summary (Phase 0-14 done, 14 partial - see §6e; Phase 15 prep-only - see §6f)
 
 Full detail with exact file names, test counts and verification notes for every phase is in
 `docs/project-status.md` - this is a compressed index into it.
@@ -617,9 +617,40 @@ What was actually done:
   `docs/deployment/backup-and-restore.md`, `docs/project-status.md`,
   `docs/implementation-roadmap.md`, and `CHANGELOG.md` were all updated with these results.
 
+## 6f. Phase 15 in detail - prep only, no AWS calls (most recent work)
+
+The user explicitly scoped this: Phase 15 needs D-17 (AWS account/region/domain/budget),
+D-19 (licence/ownership) and D-20 (GitHub org vs personal) decided, and CLAUDE.md keeps
+production deployment/provisioning disabled (`PRODUCTION_DEPLOY_ENABLED` unset) without
+explicit approval - none of that exists yet. Chosen scope via `AskUserQuestion`: **prep
+only** - build/finalise everything that doesn't touch a real AWS account, and mark
+AWS provisioning, domain setup and go-live itself as **BLOCKED** pending those decisions
+and explicit approval. **No AWS command was run; nothing was provisioned.**
+
+Most of the AWS-adjacent infrastructure (`infrastructure/aws/ec2-stack.yml`,
+`infrastructure/aws/github-oidc-deploy-role.yml`, Nginx config templates, Prometheus/
+Grafana config, `.github/workflows/deploy.yml` with its `PRODUCTION_DEPLOY_ENABLED` gate)
+was already drafted back in Phase 1 and re-confirmed clean this phase
+(`cfn-lint` on both CloudFormation templates: no findings). What was genuinely missing and
+has now been drafted:
+- `docs/testing/uat-plan.md` - a full UAT scenario checklist across all three portals
+  (customer/seller/admin), tester roles, defect severity/exit criteria. **Not yet
+  executed** - needs a deployed environment and real testers.
+- `docs/deployment/release-checklist.md` - the ordered go-live sequence (pre-requisites,
+  provisioning, first deployment, post-deploy verification, rollback-readiness test,
+  handover). **Not yet executed.**
+- `docs/handover.md` - a handover template (repo/infra access, secrets handling, known
+  limitations to carry forward, support model, sign-off table) - deliberately full of
+  `TBD` placeholders, since no handover has happened; filling these in prematurely would
+  be inventing facts.
+- Updated this file, `docs/project-status.md`, `docs/implementation-roadmap.md`, and
+  `CHANGELOG.md` to record that Phase 15 is **prep-only, not started** on its actual
+  deliverable (a live system) - do not read "Phase 15 touched" as "Phase 15 done."
+
 ## 7. Current test/quality state (verify this is still true before trusting it - re-run)
 
-As of the end of Phase 14 (2026-12-04):
+As of the end of Phase 14 (2026-12-04); Phase 15 prep added no backend/frontend code, so
+these numbers are unchanged:
 
 - Backend: `cd backend && pytest --cov` → **355 passed, 0 failed, 0 skipped**, coverage
   **92.02%** (gate 85%, unchanged from Phase 13 - no backend code changed this phase).
@@ -698,8 +729,11 @@ connection vars: `DB_HOST DB_PORT DB_USER DB_PASSWORD DB_NAME`. Razorpay vars
 - Roadmap: `docs/implementation-roadmap.md`.
 - Architecture/ADRs: `docs/architecture/`. ERD/data dictionary: `docs/database/`. API
   standards: `docs/api/api-standards.md`. Testing strategy:
-  `docs/testing/testing-strategy.md`. Deployment/CI-CD/backup/rollback/env vars:
-  `docs/deployment/`.
+  `docs/testing/testing-strategy.md`; UAT plan (drafted, not yet run):
+  `docs/testing/uat-plan.md`. Deployment/CI-CD/backup/rollback/env vars:
+  `docs/deployment/`, including the Phase 15 go-live sequence in
+  `docs/deployment/release-checklist.md` (drafted, not yet executed).
+- Handover template (fill in at actual handover, not yet complete): `docs/handover.md`.
 - Change history: `CHANGELOG.md` (per-phase "Added" sections, most recent first).
 
 ## 11. If you are an AI picking this project up cold
@@ -719,8 +753,10 @@ connection vars: `DB_HOST DB_PORT DB_USER DB_PASSWORD DB_NAME`. Razorpay vars
    was not actually verified - use BLOCKED/FAILED/PARTIAL honestly, as this project's
    history consistently does (see the dev-stub Razorpay, `skipped_dev` malware scanning, and
    the explicit tax-advisor disclaimer as examples of that standard being upheld).
-7. **Only the current approved phase may be implemented** - if Phase 15 has not been
-   explicitly approved by the client, don't start AWS provisioning/deployment just because
-   it's next on the roadmap. Phase 14 (security/privacy re-audit, backup-restore drill,
-   expanded E2E, UI/UX review; pen test and Linux load test honestly NOT RUN) is now done
-   to the extent this sandboxed environment allows - see §6e.
+7. **Only the current approved phase may be implemented** - Phase 15's actual deliverable
+   (AWS provisioning, deployment, a live system) still requires explicit client approval
+   and D-17/D-19/D-20/D-21 resolved; CLAUDE.md keeps production deployment disabled
+   without it. Only the prep-only, no-AWS-calls work (UAT plan, release checklist,
+   handover template - see §6f) has been done so far. Do not run an AWS
+   resource-creation command or flip `PRODUCTION_DEPLOY_ENABLED` without a fresh,
+   explicit instruction, even if this file says Phase 15 was "touched."

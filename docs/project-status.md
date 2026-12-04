@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-04 · Current phase: **Phase 0-14 finished locally where this sandboxed environment physically allows it (Phase 1 Docker/GitHub/CI still blocked, see below). Phase 14's independent penetration test and Linux/Gunicorn load test are honestly marked NOT RUN - see Phase 14 detail below. Phase 15 NOT started - awaiting instruction.**
+Last updated: 2026-12-04 · Current phase: **Phase 0-14 finished locally where this sandboxed environment physically allows it (Phase 1 Docker/GitHub/CI still blocked, see below). Phase 14's independent penetration test and Linux/Gunicorn load test are honestly marked NOT RUN - see Phase 14 detail below. Phase 15 is PREP-ONLY: by explicit user decision, only non-AWS documentation deliverables (UAT plan, release checklist, handover template) were drafted; no AWS resource was provisioned and no AWS command was run - see Phase 15 detail below. Its actual deliverable (a live system) remains NOT started, pending D-17/D-19/D-20/D-21 and explicit deployment approval.**
 Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (named blocker) · NOT RUN (written but never executed).
 
 ## Phase summary
@@ -21,6 +21,7 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
 | Phase 12 - Ratings, complaints, disputes | **DONE** (D-14): verified order reviews (`reviews` app - one per completed order, auto-published, admin hide/unhide); complaints/disputes (`complaints` app - customer or seller raised on a delivered/completed order, admin-mediated `open -> in_review -> resolved/rejected` resolution, no automated refund/payout) - see detail below |
 | Phase 13 - Advanced admin and analytics | **DONE**: KPI dashboards (Recharts) for admin and seller, CSV order exports, a Super Admin audit-log viewer, a generic platform-settings console, and a stock-sufficiency "suggestion only" signal added to the existing eligible-seller picker (never an auto-assignment) - see detail below |
 | Phase 14 - Security, performance, QA | **PARTIAL (D-18)**: full privacy/authorization re-audit, backup-restore drill, expanded Playwright E2E, and a UI/UX accessibility pass all **DONE**; independent penetration test and Linux/Gunicorn load testing are honestly **NOT RUN** - impossible inside this sandboxed single-machine environment, by explicit user decision - see detail below |
+| Phase 15 - Production deployment and UAT | **PREP-ONLY**: UAT plan, go-live release checklist, and a handover template drafted; existing CloudFormation/CI-CD/Nginx infra re-confirmed clean (`cfn-lint`); **no AWS resource provisioned, no AWS command run, no deployment attempted** - blocked on D-17/D-19/D-20/D-21 and explicit deployment approval, by explicit user decision - see detail below |
 
 ## Phase 1 Definition-of-Done checklist
 | Item | Status | Evidence |
@@ -729,6 +730,34 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
   Docker/Gunicorn-on-Linux available; the Locust scenario in `backend/locust/` remains
   drafted but never executed. Must run during Phase 15 provisioning, before go-live.
 
+## Phase 15 detail (2026-12-04, prep-only - no AWS calls)
+- **Scope resolved via `AskUserQuestion`**: Phase 15's actual deliverable (AWS
+  provisioning, deployment, a live system, real UAT) needs D-17 (AWS account/region/
+  domain/budget), D-19 (licence/ownership) and D-20 (GitHub org vs personal) decided,
+  and CLAUDE.md keeps production deployment disabled (`PRODUCTION_DEPLOY_ENABLED` unset)
+  without explicit client approval. Chosen scope: **prep only** - finish everything that
+  does not touch a real AWS account, and mark the rest **BLOCKED**, not silently skipped
+  or falsely claimed done.
+- Re-confirmed the Phase 1-drafted AWS infrastructure is still valid: `cfn-lint` on both
+  `infrastructure/aws/ec2-stack.yml` and `infrastructure/aws/github-oidc-deploy-role.yml`
+  - no findings. `.github/workflows/deploy.yml`'s `PRODUCTION_DEPLOY_ENABLED` gate,
+  Trivy CRITICAL-CVE scan step, and SSM-based (no-SSH) deployment mechanism reviewed and
+  unchanged.
+- **New**: `docs/testing/uat-plan.md` - full UAT scenario checklist across customer/
+  seller/admin portals, tester-role assignment, defect severity levels and exit criteria.
+  **Not executed** - requires a deployed environment and real testers, neither of which
+  exist.
+- **New**: `docs/deployment/release-checklist.md` - the ordered go-live sequence:
+  pre-requisites (including the still-open D-17/D-19/D-20/D-21 and the still-NOT-RUN pen
+  test/load test as hard blockers), provisioning, first deployment, post-deploy
+  verification, a rollback-readiness test, handover. **Not executed.**
+- **New**: `docs/handover.md` - a handover template (repo/infra access, secrets handling,
+  known limitations to carry forward, support model, sign-off table). Deliberately left
+  as `TBD` placeholders throughout, since no handover has actually happened - filling
+  these in now would be inventing facts that are the client's to supply.
+- **No AWS resource was created, no AWS CLI/console command was run, and no deployment
+  was attempted.** `PRODUCTION_DEPLOY_ENABLED` remains unset.
+
 ## Test and quality results (last run 2026-12-04)
 - Backend: pytest **355 passed / 0 failed / 0 skipped** (~22 s on this machine) - unchanged
   count from Phase 13 (Phase 14 was a verification/documentation pass, no backend code
@@ -768,9 +797,11 @@ Python 3.13.15 · Django 5.2.19 · DRF 3.18.3 · simplejwt (see lock) · Celery 
 See [requirements/open-business-decisions.md](requirements/open-business-decisions.md) (D-12, D-10, D-13, D-15, D-06, D-08, D-07, D-09, D-01..D-04, D-16, D-14, D-18 all resolved; D-05 fully resolved - Phase 5/6/7's public-ID-only scope plus Phase 8's post-order organisation-name reveal; the legal delivery/billing/tax exception list for D-05 is still a separate open item; D-11 data retention still open; D-17/D-19/D-20/D-21 open, Phase 15/handover). Phase 13's "rules-based matching" scope (suggestion only, never auto-assigned) was clarified via `AskUserQuestion` - not a formal register entry, since no roadmap decision blocked this phase, but recorded here for anyone revisiting the feature.
 
 ## Next recommended step
-Resolve the GitHub/Docker blockers (push, run CI, fix anything CI finds). Phase 14 is now
-done to the extent this sandboxed single-machine environment allows: the independent
-penetration test and Linux/Gunicorn load test stay honestly NOT RUN until a real
-engagement and a Linux deployment target exist (Phase 15). Approve **Phase 15 - AWS
-provisioning and deployment** per the roadmap (needs D-17: domain/account/region/budget;
-D-20: GitHub org vs personal; D-21: staging environment decision).
+Resolve the GitHub/Docker blockers (push, run CI, fix anything CI finds). Phase 15's
+prep-only deliverables (UAT plan, release checklist, handover template) are now drafted,
+but its real deliverable - a live system - cannot start until the client decides D-17
+(AWS account/region/domain/budget), D-19 (licence/ownership), D-20 (GitHub org vs
+personal) and D-21 (staging environment), and gives explicit approval to provision AWS
+resources and enable `PRODUCTION_DEPLOY_ENABLED`. The independent penetration test and
+Linux/Gunicorn load test also remain required, hard blockers before go-live (see Phase 14
+detail) - neither can be done in this sandboxed environment.
