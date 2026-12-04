@@ -7,7 +7,7 @@ scratch. Read this file first, then `CLAUDE.md` (binding project rules), then
 summarizes). If anything here conflicts with `CLAUDE.md` or `docs/project-status.md`, those
 two win - this file is a snapshot/summary, they are the live source of truth.
 
-Last synchronized with project state: **2026-12-04, end of Phase 13 (see §6d/§4)**.
+Last synchronized with project state: **2026-12-04, end of Phase 14 (see §6e/§4)**.
 
 ---
 
@@ -86,7 +86,7 @@ restrictions, and the Definition of Done. The rest of this file assumes you have
   `apps.core.uploads.validate_upload` (size/magic-bytes/extension check);
   `apps.core.malware_scan` (ClamAV/clamd, fail-closed).
 
-## 4. Phase-by-phase summary (Phase 0-13 done; Phase 14 next)
+## 4. Phase-by-phase summary (Phase 0-14 done, 14 partial - see §6e; Phase 15 next)
 
 Full detail with exact file names, test counts and verification notes for every phase is in
 `docs/project-status.md` - this is a compressed index into it.
@@ -117,7 +117,7 @@ implemented** - this is a hard rule in `CLAUDE.md`, not a suggestion.
 ## 5. Business decisions register (D-01 through D-21)
 
 Full table with exact wording: `docs/requirements/open-business-decisions.md`. Status as of
-Phase 13:
+Phase 14:
 
 - **Resolved**: D-01 (platform invoices), D-02 (flat configurable GST, **no tax advisor
   consulted - placeholder only**), D-03 (platform collects via Razorpay, manual payout),
@@ -131,10 +131,11 @@ Phase 13:
   for now, built provider-agnostically; SMS/WhatsApp deferred behind `FEATURE_WHATSAPP`;
   notifications fire on key status changes only), D-14 (reviews verified-only and
   auto-published, admin hide/unhide; complaints customer-or-seller-raised and
-  admin-mediated; dispute window delivered-or-completed orders only).
-- **Still open**: D-11 (data retention/deletion rules), D-17 (production domain/AWS region/budget, blocks Phase 15), D-18
-  (backup RPO/RTO, blocks Phase 14-15), D-19 (licence/ownership terms), D-20 (GitHub org vs
-  personal account - blocks pushing the repo now), D-21 (staging environment needed?).
+  admin-mediated; dispute window delivered-or-completed orders only), D-18 (backup RPO 24h /
+  RTO 4h; off-instance S3/EBS choice and cost still open, deferred to Phase 15).
+- **Still open**: D-11 (data retention/deletion rules), D-17 (production domain/AWS region/
+  budget, blocks Phase 15), D-19 (licence/ownership terms), D-20 (GitHub org vs personal
+  account), D-21 (staging environment needed?).
 
 **Do not invent an answer to any open decision.** If work depends on one, ask the user
 (client) - this is explicit in `CLAUDE.md`: "Do not invent legal invoicing/tax/settlement
@@ -557,18 +558,78 @@ enhancement to `RfqAssignmentPage`.
   Analytics page KPI tiles + export link, admin Audit logs page list + filter, admin
   Platform settings page list/edit/add, seller Sales reports page KPI tiles).
 
+## 6e. Phase 14 in detail (most recent work, most likely to need follow-up)
+
+A verification/documentation phase - **no backend or model code changed**. Two decisions
+were resolved via `AskUserQuestion` before any work started:
+
+- **D-18** (backup RPO/RTO): **RPO 24h / RTO 4h** - a daily `pg_dump`/EBS snapshot is
+  acceptable (up to 24h data loss worst case); restore must complete within 4h. Off-instance
+  (S3) copy and its cost are still open, deferred to Phase 15's AWS provisioning (D-17).
+- **Phase 14's scope given this environment**: the roadmap calls for an independent
+  penetration test and Linux-based load testing, neither of which this agent can genuinely
+  perform (a pen test must be independent by definition; this sandboxed macOS environment
+  has no Docker/Gunicorn-on-Linux). The user's explicit choice: do everything else the
+  roadmap calls for here, and mark those two **NOT RUN** honestly rather than skip silently
+  or claim them - directly following CLAUDE.md's "Do not claim a security audit has passed."
+
+What was actually done:
+- **Security/privacy/authorization re-audit** - a confirmation pass, not a new control, so
+  no code changed: `pip-audit` (0 known vulns), `bandit -r apps config` (0 issues, 10,924
+  lines), `npm audit` (0 vulns), `pytest tests/test_platform.py` (34 passed). Grepped every
+  `apps/*/serializers.py` for `fields = "__all__"` (none). Grepped every `apps/*/views.py`
+  for a missing `permission_classes` (only `apps.organizations.views.OrganizationViewSet`,
+  confirmed intentionally safe via the global `IsAuthenticated` default plus an existing
+  anonymous-401 test; its `profile` action additionally scopes by org-membership and
+  owner/admin-only edit checks). Swept every serializer for
+  `phone`/`email`/`bank_account`/`ifsc`/`pan_number`/`gst_number`/`kyc` - the only matches
+  outside `apps.accounts` (self-only `UserSerializer`/`AdminUserSerializer`) are
+  `OrganizationProfileSerializer` (GST/PAN/contact, reachable only via the caller's own org
+  membership or Super Admin - confirmed never reachable by a counter-party) and the seller
+  `KycDocument` serializers (own-profile or Super-Admin-only, bytes streamed only through
+  the existing audited admin download view). No leak found. Recorded in
+  `docs/security/security-checklist.md`'s new "Phase 14 re-verification" section.
+- **Backup-restore drill** against the new D-18 target, run on the local dev database
+  (`plastic_b2b`, 14 synthetic organisations - exercises the dump/restore mechanism itself,
+  not production-scale timing): baseline count captured; `pg_dump -Fc` took 1s (188 KB); a
+  marker row inserted post-dump to prove point-in-time correctness; `pg_restore` into a
+  throwaway database took 0s; verified the restored count matches baseline and the marker
+  row is correctly absent. Both combined are well inside the 4h RTO target, but this is
+  **not production-scale** (no real data volume, no S3 transfer, no cold instance boot, no
+  migrations) - a second drill at production scale is deferred to Phase 15. The checksum
+  step, media/KYC restore path, and full disaster-recovery sequence were **not exercised**
+  this pass. Recorded in `docs/deployment/backup-and-restore.md` §2 and §6.
+- **Playwright E2E expanded**: two new tests in `frontend/tests/e2e/smoke.spec.ts` - a
+  seller is denied both the admin and customer portals (cross-portal RBAC), and an admin
+  reaches the admin shell plus the new Phase 13 analytics page (mocking its KPI endpoint).
+  5 → **7 passed**.
+- **UI/UX and accessibility review** of the four Phase 13 pages
+  (`AnalyticsPage`/`AuditLogsPage`/`PlatformSettingsPage`/`SalesReportsPage`): confirmed
+  every filter input carries `aria-label`, the settings value editor uses `<Label
+  htmlFor>`, loading states use `aria-busy`, and the CSV export control is an icon+text
+  link - all consistent with the rest of the app. No findings, no changes required.
+- **Independent penetration test: ❌ NOT RUN** - requires a genuinely independent third
+  party; cannot be done by the agent that built the system. Required before go-live.
+- **Linux/Gunicorn load testing: ❌ NOT RUN** - needs a real Linux deployment target, which
+  does not exist until Phase 15 provisions AWS. The Locust scenario in `backend/locust/`
+  remains drafted but never executed.
+- `docs/requirements/open-business-decisions.md`, `docs/security/security-checklist.md`,
+  `docs/deployment/backup-and-restore.md`, `docs/project-status.md`,
+  `docs/implementation-roadmap.md`, and `CHANGELOG.md` were all updated with these results.
+
 ## 7. Current test/quality state (verify this is still true before trusting it - re-run)
 
-As of the end of Phase 13 (2026-12-04):
+As of the end of Phase 14 (2026-12-04):
 
 - Backend: `cd backend && pytest --cov` → **355 passed, 0 failed, 0 skipped**, coverage
-  **92.02%** (gate 85%). `ruff check . && ruff format --check .` clean.
+  **92.02%** (gate 85%, unchanged from Phase 13 - no backend code changed this phase).
+  `ruff check . && ruff format --check .` clean.
   `python manage.py makemigrations --check --dry-run` clean.
 - Frontend: `cd frontend && npx vitest run` → **92 passed, 0 failed**. `npm run typecheck`,
   `npm run lint`, `npm run format:check` all clean. `npm run build` succeeds with
   route-level code-split chunks for every page.
-- Playwright e2e smoke: last run at Phase 5, 5/5 passed; not re-run since (no UI changes to
-  the smoke-tested flows).
+- Playwright e2e smoke: **7/7 passed** (5 prior + 2 new this phase - cross-portal RBAC and
+  the admin analytics page).
 - **A test-environment quirk to know about**: on this machine, running backend tests
   requires `DJANGO_SETTINGS_MODULE=config.settings.testing` to be explicitly exported - the
   repo's `.env` sets `development`, and pytest-django prefers an already-exported env var
@@ -579,9 +640,9 @@ than trusting this snapshot.
 
 ## 8. Known blockers / limitations (do not silently claim these are fixed)
 
-1. **GitHub**: `gh` CLI not installed/authenticated in this environment; no remote exists
-   yet. D-20 (org vs personal account) is also still open. Repository has never been
-   pushed.
+1. **GitHub**: the repository has a remote (`origin`) and has been pushed through Phase 13
+   (`main`, commit `15c1222`); D-20 (org vs personal account) is still open. CI has never
+   actually run against this remote (see item 3).
 2. **Docker**: Docker Desktop is present on the current machine but the full
    `docker compose --profile full` stack has never been built/run end-to-end here (local
    dev used native PostgreSQL/Redis instead). Image builds, Nginx config test, Trivy,
@@ -594,9 +655,12 @@ than trusting this snapshot.
    never been exercised here.
 5. **No real Razorpay credentials** - see §6. Only the dev-stub payment path has been
    tested.
-6. **No performance baseline, no restore drill, no AWS resources, no independent security
-   review** have been done. `manage.py check --deploy` against production settings has
-   never been run with real secrets (none exist in this dev environment).
+6. **No production-scale performance baseline, no AWS resources, no independent security
+   review (penetration test)** have been done - all require either a real Linux deployment
+   target or an independent third party, neither of which exist in this environment; see
+   §6e. A dev-scale backup-restore drill **did** pass in Phase 14 (§6e), but not yet a
+   production-scale one. `manage.py check --deploy` against production settings has never
+   been run with real secrets (none exist in this dev environment).
 7. Production deployment and AWS provisioning are **disabled by configuration**
    (`PRODUCTION_DEPLOY_ENABLED` unset) and must stay that way without explicit approval -
    this is a hard rule in `CLAUDE.md`, not just an environment quirk.
@@ -655,7 +719,8 @@ connection vars: `DB_HOST DB_PORT DB_USER DB_PASSWORD DB_NAME`. Razorpay vars
    was not actually verified - use BLOCKED/FAILED/PARTIAL honestly, as this project's
    history consistently does (see the dev-stub Razorpay, `skipped_dev` malware scanning, and
    the explicit tax-advisor disclaimer as examples of that standard being upheld).
-7. **Only the current approved phase may be implemented** - if Phase 14 has not been
-   explicitly approved by the client, don't start the security/performance/QA work just
-   because it's next on the roadmap. Phase 13 (`apps/analytics`, plus the audit-log and
-   generic-settings additions) is now fully done - see §6d.
+7. **Only the current approved phase may be implemented** - if Phase 15 has not been
+   explicitly approved by the client, don't start AWS provisioning/deployment just because
+   it's next on the roadmap. Phase 14 (security/privacy re-audit, backup-restore drill,
+   expanded E2E, UI/UX review; pen test and Linux load test honestly NOT RUN) is now done
+   to the extent this sandboxed environment allows - see §6e.

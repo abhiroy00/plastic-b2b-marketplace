@@ -60,3 +60,33 @@ test('mobile layout exposes a navigation drawer', async ({ page }) => {
   await page.getByRole('button', { name: 'Open menu' }).click();
   await expect(page.getByLabel('Seller Portal navigation')).toBeInViewport();
 });
+
+// --- Phase 14: additional cross-portal RBAC smoke coverage -------------------
+
+test('seller is denied the admin portal and the customer portal', async ({ page }) => {
+  await mockSession(page, user('seller', 'seller'));
+  await page.goto('/admin');
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+  await page.goto('/customer');
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+});
+
+test('admin reaches the admin shell and its analytics page', async ({ page }) => {
+  await mockSession(page, user('super_admin', 'admin'));
+  await page.route(/\/api\/v1\/analytics\/admin\/kpis\//, (route) =>
+    route.fulfill({
+      json: {
+        total_orders: 0,
+        total_revenue: '0.00',
+        orders_by_status: {},
+        monthly_revenue: [],
+        active_sellers_count: 0,
+        pending_rfqs_count: 0,
+      },
+    }),
+  );
+  await page.goto('/admin');
+  await expect(page.getByRole('heading', { name: 'Super Admin Portal' })).toBeVisible();
+  await page.goto('/admin/analytics');
+  await expect(page.getByText(/total orders/i)).toBeVisible();
+});

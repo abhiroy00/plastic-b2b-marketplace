@@ -4,6 +4,26 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
 
 ## [Unreleased]
 
+### Added - Phase 14 (Security, performance, QA)
+- D-18 resolved via `AskUserQuestion`: backup RPO 24h / RTO 4h.
+- Security/privacy/authorization re-audit (pip-audit, Bandit, npm audit,
+  `fields = "__all__"` sweep, missing-`permission_classes` sweep, sensitive-field
+  leak sweep across every serializer) - no leaks found, no code changes required;
+  recorded in `docs/security/security-checklist.md`.
+- Backup-restore drill against the new D-18 target: `pg_dump`/`pg_restore` timed
+  and verified for point-in-time correctness on the local dev database; recorded
+  in `docs/deployment/backup-and-restore.md`. Production-scale drill deferred to
+  Phase 15.
+- Two new Playwright E2E smoke tests: cross-portal RBAC (seller denied admin and
+  customer portals) and the admin analytics page. 5 -> 7 passed.
+- UI/UX and accessibility review of the four Phase 13 pages - no findings.
+- Honestly marked **NOT RUN**, by explicit user decision given this sandboxed
+  single-machine environment: independent penetration test (requires a third
+  party) and Linux/Gunicorn load testing (`backend/locust/`, needs a real Linux
+  deployment target). Both deferred to Phase 15, before go-live.
+- 355 backend tests pass (unchanged - verification pass, no backend code
+  changed); 92 frontend tests pass; 7 Playwright tests pass (was 5).
+
 ### Added - Phase 13 (Advanced admin and analytics)
 - Rules-based matching scope clarified via `AskUserQuestion` (no roadmap
   decision blocked this phase, but its wording was vague): "suggestion

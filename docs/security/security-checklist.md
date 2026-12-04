@@ -51,7 +51,19 @@ No item here implies a passed audit.
 | Pre-commit hooks (ruff, gitleaks, bandit, prettier, eslint, conventional commits) | ✅ configured; not installed in this session |
 | Secrets management: env files mode 600, never committed | ✅ `.gitignore`, `validate-env.sh` |
 | Dependabot/Renovate | ❌ not configured (recommend enabling on GitHub) |
-| Independent penetration test | ❌ required before go-live (Phase 14-15) |
+| Independent penetration test | ❌ **NOT RUN** - requires an independent third party; cannot be performed by the same agent that built the system, and no such engagement exists yet. Required before go-live (Phase 14-15). |
+| Load/concurrency testing (Gunicorn workers under real Linux, sustained load) | ❌ **NOT RUN** - this development environment is a single macOS sandbox without Docker/Gunicorn-on-Linux available; `backend/locust/` has a drafted scenario but it has never been executed against a Linux/Gunicorn deployment. Must be run during Phase 15 provisioning, before go-live. |
+
+## Phase 14 re-verification (2026-12-04)
+Re-ran every locally-runnable check against the full Phase 0-13 codebase (355 backend tests, 92 frontend tests at the time):
+- `pip-audit` (backend deps): no known vulnerabilities.
+- `bandit -r apps config`: 0 issues (10,924 lines scanned).
+- `npm audit` (frontend deps): 0 vulnerabilities.
+- `pytest tests/test_platform.py`: 34 passed (deploy-check, redaction, error-envelope, upload-validation tests all still green).
+- Grepped every `apps/*/serializers.py` for `fields = "__all__"`: none found - every serializer still uses an explicit allow-list.
+- Grepped every `apps/*/views.py` for a missing `permission_classes`: only `apps.organizations.views.OrganizationViewSet` has none, confirmed intentional and safe - it relies on the global `DEFAULT_PERMISSION_CLASSES = [IsAuthenticated]` (`config/settings/base.py`), and `tests/test_organizations.py` already asserts anonymous access returns 401. Its `profile` action additionally scopes by `get_queryset()` (non-members get 404) and restricts edits to the organisation owner or Super Admin.
+- Grepped every serializer for `phone`/`email`/`bank_account`/`ifsc`/`pan_number`/`gst_number`/`kyc`: the only matches outside `apps.accounts` (self-only `UserSerializer`/`AdminUserSerializer`, both already audience-correct) are `apps.organizations.serializers.OrganizationProfileSerializer` (GST/PAN/contact - reachable only via `OrganizationViewSet`, which is scoped to the caller's own orgs or Super Admin, never a counter-party) and `apps.sellers.serializers.KycDocumentSerializer`/`AdminKycDocumentSerializer` (reachable only via `IsSeller`-gated own-profile or `IsSuperAdmin`-gated admin endpoints, with document bytes streamed only through the audited admin download view). No leak found.
+- No code changes were required by this pass; it is a confirmation, not a new control.
 
 ## Per-feature gate (apply to every new endpoint/export/PDF/notification)
 1. Who may see each field? Serializer per audience. 2. Cross-tenant test returns 404. 3. Counter-party contact/KYC/bank fields absent (test). 4. Audit sensitive writes. 5. Logs contain no PII. 6. Throttle if abusable.

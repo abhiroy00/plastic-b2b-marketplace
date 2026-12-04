@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-04 · Current phase: **Phase 0-13 finished locally (Phase 1 Docker/GitHub/CI still blocked, see below). Phase 14 NOT started - awaiting instruction.**
+Last updated: 2026-12-04 · Current phase: **Phase 0-14 finished locally where this sandboxed environment physically allows it (Phase 1 Docker/GitHub/CI still blocked, see below). Phase 14's independent penetration test and Linux/Gunicorn load test are honestly marked NOT RUN - see Phase 14 detail below. Phase 15 NOT started - awaiting instruction.**
 Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (named blocker) · NOT RUN (written but never executed).
 
 ## Phase summary
@@ -20,6 +20,7 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
 | Phase 11 - Communication and notifications | **DONE** (D-16): in-app + dev-only email notifications on the seven key status changes, shared notification bell across all three portals; admin-mediated messaging threads (`communications` app, one per requirement assignment, D-05-enforced routing) wired into the Seller/Customer/Admin RFQ-quotation pages. SMS/WhatsApp stay deferred behind `FEATURE_WHATSAPP`, per D-16 - see detail below |
 | Phase 12 - Ratings, complaints, disputes | **DONE** (D-14): verified order reviews (`reviews` app - one per completed order, auto-published, admin hide/unhide); complaints/disputes (`complaints` app - customer or seller raised on a delivered/completed order, admin-mediated `open -> in_review -> resolved/rejected` resolution, no automated refund/payout) - see detail below |
 | Phase 13 - Advanced admin and analytics | **DONE**: KPI dashboards (Recharts) for admin and seller, CSV order exports, a Super Admin audit-log viewer, a generic platform-settings console, and a stock-sufficiency "suggestion only" signal added to the existing eligible-seller picker (never an auto-assignment) - see detail below |
+| Phase 14 - Security, performance, QA | **PARTIAL (D-18)**: full privacy/authorization re-audit, backup-restore drill, expanded Playwright E2E, and a UI/UX accessibility pass all **DONE**; independent penetration test and Linux/Gunicorn load testing are honestly **NOT RUN** - impossible inside this sandboxed single-machine environment, by explicit user decision - see detail below |
 
 ## Phase 1 Definition-of-Done checklist
 | Item | Status | Evidence |
@@ -674,31 +675,78 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
   `AuditLogEntry`/`PlatformSetting` types; `EligibleSeller` gained `available_kg`/
   `meets_quantity`.
 
+## Phase 14 detail (2026-12-04, run on macOS + Homebrew PostgreSQL/Redis)
+- **D-18 resolved** via `AskUserQuestion` before the backup-restore drill: **RPO 24h / RTO
+  4h** - see `docs/requirements/open-business-decisions.md`.
+- **Scope resolved** via `AskUserQuestion`: Phase 14's roadmap line calls for an
+  independent penetration test and Linux-based load testing, neither of which can be
+  genuinely performed by the same agent that built the system, inside a single sandboxed
+  macOS environment with no Docker/Gunicorn-on-Linux available. The user's explicit
+  decision: do everything else the roadmap calls for in this environment, and mark those
+  two items **NOT RUN** rather than silently skip or falsely claim them - per CLAUDE.md's
+  explicit instruction never to claim a security audit has passed.
+- **Security/privacy/authorization re-audit** (no code changes required - a confirmation
+  pass, not a new control): `pip-audit` (0 known vulnerabilities), `bandit -r apps config`
+  (0 issues, 10,924 lines), `npm audit` (0 vulnerabilities), `pytest tests/test_platform.py`
+  (34 passed). Grepped every `apps/*/serializers.py` for `fields = "__all__"` (none - every
+  serializer still uses an explicit allow-list). Grepped every `apps/*/views.py` for a
+  missing `permission_classes` (only `apps.organizations.views.OrganizationViewSet`,
+  confirmed intentionally safe: it relies on the global `IsAuthenticated` default and is
+  already covered by an anonymous-401 test; its `profile` action separately scopes by
+  `get_queryset()` org-membership and owner/admin-only edit checks). Swept every serializer
+  for `phone`/`email`/`bank_account`/`ifsc`/`pan_number`/`gst_number`/`kyc`: the only
+  matches outside `apps.accounts` (self-only, already audience-correct) are
+  `OrganizationProfileSerializer` (GST/PAN/contact - reachable only via the caller's own
+  organisation membership or Super Admin, confirmed never reachable by a counter-party) and
+  the seller `KycDocument` serializers (seller's-own or Super-Admin-only, document bytes
+  streamed only through the existing audited admin download view). No leak found. Full
+  findings recorded in `docs/security/security-checklist.md`'s new "Phase 14
+  re-verification" section.
+- **Backup-restore drill** (against the new D-18 target), run on the local dev database
+  (`plastic_b2b`, synthetic seed data, 14 organisations - this exercises the dump/restore
+  mechanism itself, not production-scale timing): baseline row count captured; `pg_dump -Fc`
+  took **1s** (188 KB); a marker row inserted post-dump to prove point-in-time correctness;
+  restore into a throwaway database via `pg_restore` took **0s**; verified row count matches
+  baseline and the post-dump marker row is correctly absent from the restore. Both steps
+  combined are well inside the 4-hour RTO target, but this **does not represent production
+  scale** (real data volume, S3 transfer, cold instance boot, migrations) - a second drill at
+  production scale is deferred to Phase 15. The checksum step, media/KYC restore path, and
+  full disaster-recovery sequence were **not exercised** this pass. Documented in
+  `docs/deployment/backup-and-restore.md` §2 and §6.
+- **Playwright E2E expanded**: two new smoke tests added - seller denied both the admin and
+  customer portals (cross-portal RBAC), and admin reaching the admin shell plus the new
+  Phase 13 analytics page. 5 -> **7 passed**.
+- **UI/UX and accessibility pass**: reviewed the four Phase 13 pages
+  (`AnalyticsPage`/`AuditLogsPage`/`PlatformSettingsPage`/`SalesReportsPage`) for
+  labels/roles/focus/loading-state conventions - all filter inputs carry `aria-label`, the
+  JSON value editor is `<Label htmlFor>`-linked, loading states are `aria-busy`, and the CSV
+  export control is an icon+text link, consistent with the rest of the app. No findings; no
+  changes required.
+- **Independent penetration test**: ❌ **NOT RUN** - requires an independent third party by
+  definition; cannot be performed by the agent that built the system. Required before
+  go-live (Phase 14-15), per the existing security checklist entry.
+- **Linux/Gunicorn load testing**: ❌ **NOT RUN** - this macOS sandbox has no
+  Docker/Gunicorn-on-Linux available; the Locust scenario in `backend/locust/` remains
+  drafted but never executed. Must run during Phase 15 provisioning, before go-live.
+
 ## Test and quality results (last run 2026-12-04)
-- Backend: pytest **355 passed / 0 failed / 0 skipped** (~24 s on this machine; 339 prior
-  + 16 new across `apps.analytics` (7 - KPI/export correctness, admin-vs-seller scoping,
-  cross-seller isolation), `apps.audit` (4 new, admin-facing list/filter + D-05 field
-  exposure - alongside the 4 pre-existing Phase 1 login/logout/immutability tests in the
-  same file, untouched), and the generic settings endpoint in `apps.core` (4 new -
-  create/list/update, audit trail), plus a new stock-sufficiency sorting test in
-  `apps.assignments` (1)); coverage **92.02 %** (gate 85 %);
-  Ruff lint + format clean; `makemigrations --check --dry-run` clean (no new models, so
-  no new migration). `manage.py check --deploy` against production settings requires
+- Backend: pytest **355 passed / 0 failed / 0 skipped** (~22 s on this machine) - unchanged
+  count from Phase 13 (Phase 14 was a verification/documentation pass, no backend code
+  changed); coverage **92.02 %** (gate 85 %); Ruff lint + format clean; `makemigrations
+  --check --dry-run` clean. `manage.py check --deploy` against production settings requires
   real secrets not present in this dev environment (`DJANGO_SECRET_KEY` etc.) - unchanged
   limitation from earlier phases.
-- Frontend: Vitest **92 passed** (88 prior + 4 new for `AnalyticsPage`, `AuditLogsPage`,
-  `PlatformSettingsPage`, and `SalesReportsPage`; one pre-existing routing test was
-  repointed from the seller portal to the admin portal, since Phase 13 leaves the seller
-  nav with no pending items left to assert on - the admin's "Roles & permissions" stays
-  pending); TypeScript clean; ESLint clean; Prettier clean; production build OK (`tsc
-  --noEmit && vite build`, Recharts lands in its own ~114 kB gzip chunk, loaded only on
-  the two KPI pages, not the main bundle).
-- Playwright e2e smoke: unchanged from Phase 5 (**5 passed**); Phase 8 backend was
-  verified separately against the real backend via `manage.py shell`, see above.
+- Frontend: Vitest **92 passed**; TypeScript clean; ESLint clean; Prettier clean;
+  production build OK (`tsc --noEmit && vite build`) - unchanged count from Phase 13 (no
+  new unit-tested component this phase).
+- Playwright e2e smoke: **7 passed** (5 prior + 2 new this phase - cross-portal RBAC and the
+  admin analytics page); Phase 8 backend was verified separately against the real backend
+  via `manage.py shell`, see above.
 - Note: on this machine, running backend tests requires `DJANGO_SETTINGS_MODULE=config.settings.testing`
   explicitly - the repo's `.env` sets `development`, and pytest-django prefers an already-exported
   env var over its own ini default. Document this for anyone who sources `.env` before `pytest`.
-- Performance baseline: **NOT RUN** (needs Linux/Gunicorn; Locust scenario is in `backend/locust/`).
+- Performance baseline: **NOT RUN** (needs Linux/Gunicorn; Locust scenario is in `backend/locust/`; see Phase 14 detail above).
+- Independent penetration test: **NOT RUN** (see Phase 14 detail above).
 
 ## Versions (pinned)
 Python 3.13.15 · Django 5.2.19 · DRF 3.18.3 · simplejwt (see lock) · Celery 5.7.0 · redis-py 8.2.0 · psycopg 3.3.9 · gunicorn 27.0.1 · drf-spectacular 0.30.0 · Pillow 13.0.0 · ReportLab 5.1.3 · pytest 9.2.0 · Ruff 0.17.6 · Locust 2.48.0 · Node 24.19.0 · React 19.3.1 · TypeScript 6.0.3 · Vite 8.4.1 · Tailwind 4.3.5 · Redux Toolkit 2.16.0 · RTK Query (bundled) · React Router 7.18.7 · RHF 7.92.0 · Zod 4.6.7 · TanStack Table 8.21.3 · Vitest 5.1.2 · Playwright 1.65.2 · ESLint 10.16.0 · PostgreSQL image 16-alpine · Redis image 7-alpine · Nginx 1.28-alpine. Exact hashes: `backend/requirements/*.txt`, `frontend/package-lock.json`.
@@ -707,7 +755,7 @@ Python 3.13.15 · Django 5.2.19 · DRF 3.18.3 · simplejwt (see lock) · Celery 
 1. **GitHub**: `gh` not installed / not authenticated (exact commands above). Also decide org vs personal account (D-20).
 2. **Docker**: Docker Desktop is available on the current (macOS) machine, but the full `docker compose --profile full` stack has not been built/run end-to-end here (local work used native PostgreSQL/Redis on standard ports instead, since `make up`'s containers collided with those); image builds, compose runtime, Nginx test, Trivy, Gitleaks, and container hardening claims remain unverified until CI or a clean Docker run.
 3. ~~Real Redis ≥ 6 for Celery~~ **RESOLVED on macOS**: a real Redis 8 (Homebrew) now runs the Celery worker and broker; task registration, async OTP email dispatch and the existing `ping`/`flush_expired_tokens` tasks were exercised live. Still unverified against the project's pinned Redis 7 Docker image specifically.
-4. No performance baseline yet; no restore drill; no AWS resources; no independent security review.
+4. No production-scale performance baseline yet (needs Linux/Gunicorn); a dev-scale backup-restore drill passed in Phase 14, but not a production-scale one; no AWS resources; no independent security review (penetration test NOT RUN - requires a third party).
 
 ## Deliberate deferrals / notes
 - Per-portal source folders are deferred to the phases that use them (see folder-structure). Recharts was installed in Phase 13 (it had been deliberately deferred since Phase 1 specifically to avoid a dead dependency before this phase).
@@ -717,9 +765,12 @@ Python 3.13.15 · Django 5.2.19 · DRF 3.18.3 · simplejwt (see lock) · Celery 
 - "Roles & permissions" (admin nav) stays `pending` by design, not an oversight - D-12 keeps a single `super_admin` role until a second one is actually needed.
 
 ## Pending business decisions
-See [requirements/open-business-decisions.md](requirements/open-business-decisions.md) (D-12, D-10, D-13, D-15, D-06, D-08, D-07, D-09, D-01..D-04, D-16, D-14 all resolved; D-05 fully resolved - Phase 5/6/7's public-ID-only scope plus Phase 8's post-order organisation-name reveal; the legal delivery/billing/tax exception list for D-05 is still a separate open item; D-11 data retention still open). Phase 13's "rules-based matching" scope (suggestion only, never auto-assigned) was clarified via `AskUserQuestion` - not a formal register entry, since no roadmap decision blocked this phase, but recorded here for anyone revisiting the feature.
+See [requirements/open-business-decisions.md](requirements/open-business-decisions.md) (D-12, D-10, D-13, D-15, D-06, D-08, D-07, D-09, D-01..D-04, D-16, D-14, D-18 all resolved; D-05 fully resolved - Phase 5/6/7's public-ID-only scope plus Phase 8's post-order organisation-name reveal; the legal delivery/billing/tax exception list for D-05 is still a separate open item; D-11 data retention still open; D-17/D-19/D-20/D-21 open, Phase 15/handover). Phase 13's "rules-based matching" scope (suggestion only, never auto-assigned) was clarified via `AskUserQuestion` - not a formal register entry, since no roadmap decision blocked this phase, but recorded here for anyone revisiting the feature.
 
 ## Next recommended step
-Resolve the GitHub/Docker blockers (push, run CI, fix anything CI finds). Phase 13 is now
-fully done. Approve **Phase 14 - Security, performance, QA** per the roadmap (needs D-18:
-backup RPO/RTO, before the backup-restore-drill part of that phase).
+Resolve the GitHub/Docker blockers (push, run CI, fix anything CI finds). Phase 14 is now
+done to the extent this sandboxed single-machine environment allows: the independent
+penetration test and Linux/Gunicorn load test stay honestly NOT RUN until a real
+engagement and a Linux deployment target exist (Phase 15). Approve **Phase 15 - AWS
+provisioning and deployment** per the roadmap (needs D-17: domain/account/region/budget;
+D-20: GitHub org vs personal; D-21: staging environment decision).
