@@ -88,14 +88,14 @@ describe('route protection', () => {
 });
 
 describe('role-based navigation and honesty about pending features', () => {
-  it('shows only the seller portal navigation and marks future modules as pending phases', async () => {
-    mockApi(meAs('seller'));
-    renderApp('/seller');
-    const nav = await screen.findByLabelText('Seller Portal navigation');
+  it('shows only the admin portal navigation and marks future modules as pending phases', async () => {
+    mockApi(meAs('super_admin'));
+    renderApp('/admin');
+    const nav = await screen.findByLabelText('Super Admin Portal navigation');
     expect(nav).toHaveTextContent('Dashboard');
-    expect(nav).toHaveTextContent('Product listings');
+    expect(nav).toHaveTextContent('Audit logs');
     expect(nav).not.toHaveTextContent('My RFQs'); // customer-only
-    expect(nav).not.toHaveTextContent('Audit logs'); // admin-only
+    expect(nav).not.toHaveTextContent('Product listings'); // seller-only
     expect(nav.querySelectorAll('[aria-disabled="true"]').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Phase \d+/).length).toBeGreaterThan(0);
   });

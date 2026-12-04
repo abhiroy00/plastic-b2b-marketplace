@@ -7,7 +7,7 @@ scratch. Read this file first, then `CLAUDE.md` (binding project rules), then
 summarizes). If anything here conflicts with `CLAUDE.md` or `docs/project-status.md`, those
 two win - this file is a snapshot/summary, they are the live source of truth.
 
-Last synchronized with project state: **2026-12-04, end of Phase 12 (see §6c/§4)**.
+Last synchronized with project state: **2026-12-04, end of Phase 13 (see §6d/§4)**.
 
 ---
 
@@ -33,7 +33,7 @@ restrictions, and the Definition of Done. The rest of this file assumes you have
   (Phase 9, dev-stub mode in this environment - see §6).
 - **Frontend**: React 19, TypeScript 6, Vite, Tailwind v4, shadcn/ui-style components,
   Redux Toolkit + RTK Query, React Router, React Hook Form + Zod, TanStack Table, Recharts
-  (not yet installed - deferred to Phase 13), Lucide icons.
+  (installed in Phase 13 - see §6d), Lucide icons.
 - **Infra** (written, mostly unverified locally - see §8 blockers): AWS EC2, Docker
   Compose, Nginx, GHCR, GitHub Actions, Let's Encrypt, Prometheus/Grafana.
 - Never introduce: FastAPI, Flask, Next.js, NestJS, MongoDB, Kubernetes, microservices.
@@ -86,7 +86,7 @@ restrictions, and the Definition of Done. The rest of this file assumes you have
   `apps.core.uploads.validate_upload` (size/magic-bytes/extension check);
   `apps.core.malware_scan` (ClamAV/clamd, fail-closed).
 
-## 4. Phase-by-phase summary (Phase 0-12 done; Phase 13 next)
+## 4. Phase-by-phase summary (Phase 0-13 done; Phase 14 next)
 
 Full detail with exact file names, test counts and verification notes for every phase is in
 `docs/project-status.md` - this is a compressed index into it.
@@ -105,8 +105,8 @@ Full detail with exact file names, test counts and verification notes for every 
 | 9 | `payments` | Razorpay payment (dev-stub in this environment), platform invoices (PDF), flat configurable GST and commission, manual seller payout tracking. Full detail in §6 below. |
 | 10 | `logistics` | `Shipment`/`DeliveryRecord` tracking; seller dispatches/fulfils their own order (dispatch → in_transit → delivered → completed, with delivery_failed → redispatch), customer confirms receipt, Super Admin monitors/overrides. Full detail in §6a below. |
 | 11 | `notifications`, `communications` | In-app + dev-only email notifications on 7 key status changes, shared bell across all portals (D-16 resolved); admin-mediated messaging threads per requirement assignment, D-05-enforced via message `audience`. Full detail in §6b below. |
-| **12** | `reviews`, `complaints` | **Just finished.** Verified order reviews (one per completed order, auto-published, admin hide/unhide); complaints/disputes (customer or seller raised on a delivered/completed order, admin-mediated resolution, no automated refund/payout). D-14 resolved. Full detail in §6c below. |
-| 13 | `analytics` | KPI dashboards (Recharts), reports/exports, granular admin roles/settings UI |
+| 12 | `reviews`, `complaints` | Verified order reviews (one per completed order, auto-published, admin hide/unhide); complaints/disputes (customer or seller raised on a delivered/completed order, admin-mediated resolution, no automated refund/payout). D-14 resolved. Full detail in §6c below. |
+| **13** | `analytics` | **Just finished.** KPI dashboards (Recharts) for admin and seller, CSV order exports, an audit-log viewer, a generic platform-settings console, and a stock-sufficiency signal added to the existing eligible-seller picker (suggestion only, never auto-assigned). Full detail in §6d below. |
 | 14 | - | Full security/privacy/pen test, load/concurrency tests, backup restore drill |
 | 15 | - | Production deployment, domain, HTTPS, monitoring, UAT, handover |
 
@@ -117,7 +117,7 @@ implemented** - this is a hard rule in `CLAUDE.md`, not a suggestion.
 ## 5. Business decisions register (D-01 through D-21)
 
 Full table with exact wording: `docs/requirements/open-business-decisions.md`. Status as of
-Phase 12:
+Phase 13:
 
 - **Resolved**: D-01 (platform invoices), D-02 (flat configurable GST, **no tax advisor
   consulted - placeholder only**), D-03 (platform collects via Razorpay, manual payout),
@@ -452,14 +452,119 @@ Backend: two new apps, `apps/reviews` and `apps/complaints`. Frontend: two new p
   review and raises a complaint, seller sees a received review and raises a complaint,
   admin resolves a complaint and hides a review).
 
+## 6d. Phase 13 in detail (most recent work, most likely to need follow-up)
+
+New `apps/analytics` app (no models - everything derived read-only); small additions to
+`apps/assignments`, `apps/audit`, and `apps/core`; four new frontend pages plus an
+enhancement to `RfqAssignmentPage`.
+
+- The roadmap's "rules-based matching" line for this phase was vague enough to risk
+  inventing scope, so before writing any code the exact meaning was clarified via
+  `AskUserQuestion` (no roadmap decision actually blocked this phase - this wasn't a
+  formal D-register item, just a scope check, same caution as the D-01..D-04/D-16/D-14
+  pattern used in earlier phases). The chosen scope: **suggestion only, admin final
+  call** - surface the existing Phase 5/6 eligible-seller selector with a
+  stock-sufficiency signal; the admin still clicks "Assign selected seller(s)" exactly as
+  before. Two other options were explicitly declined: skipping the sub-feature entirely,
+  and auto-assigning a seller on RFQ submission (that one would have changed the Phase
+  5/6 "admin assigns" workflow and sat close to the CLAUDE.md scope boundary against
+  invented automation - it needed the most caution, hence asking first).
+- `apps.assignments.selectors.eligible_sellers_for_requirement` changed return type from
+  `QuerySet[SellerProfile]` to `list[SellerProfile]`, each annotated `available_kg` and
+  `meets_quantity` in Python, **not** via a DB `Sum` - the existing
+  `_sellers_matching_requirement` filter already JOINs the `listings` table (and a second
+  JOIN when a `grade` filter is chained), so an ORM aggregate on top would double-count a
+  seller's stock once per matching row. Fetches each seller's `listings.all()` (with
+  `prefetch_related("listings__grade", "listings__inventory")`) and sums
+  `listing.inventory.quantity_available_kg` in Python for listings matching the
+  requirement - correct and cheap, since the eligible-seller list is always small
+  (approved sellers with a matching listing only). Sorted `(not meets_quantity,
+  -available_kg)`. `EligibleSellerSerializer` and the `EligibleSeller` frontend type both
+  gained the two fields; `RfqAssignmentPage`'s seller buttons now show a badge
+  (`"<kg> kg · sufficient"` when `meets_quantity`).
+- `apps.analytics.selectors.kpis_for_orders(orders)` is the one function behind both
+  audiences' KPI endpoints - it takes whichever `orders` queryset the caller already
+  owns (`orders_for_admin()` or `orders_for_seller(profile)`, both pre-existing
+  selectors) and returns `total_orders`, `total_revenue`, `orders_by_status`, and
+  `monthly_revenue` (last 6 months, `TruncMonth` on `payment_confirmed_at`).
+  **`total_revenue` is a dev-stage approximation** - the sum of `total_amount` for
+  orders with `payment_confirmed_at` set and `status != cancelled` - not a reconciled
+  accounting figure, same honesty standard as D-02's GST placeholder; say so if asked
+  whether this number is audit-grade. `admin_platform_kpis()` adds
+  `active_sellers_count` (approved sellers) and `pending_rfqs_count` (requirements still
+  `submitted`) - admin only, not order-scoped.
+- `apps.analytics.services` streams a `text/csv` `HttpResponse` via Python's `csv`
+  module (no new dependency). `_ADMIN_COLUMNS` includes both organisation names (an
+  admin already sees both everywhere else); `_SELLER_COLUMNS` includes the customer's
+  organisation name only, mirroring the existing `SellerOrderSerializer` boundary -
+  never a phone/email/other contact detail (D-05). Views needed `@extend_schema(
+  responses={200: None})` (the same pattern already used for the Phase 9 PDF-invoice
+  download views) to stop drf-spectacular's schema generation from failing the
+  `check --deploy` test on an un-inferrable binary response.
+- `apps.audit` had `AuditLog` and `record_audit()` since Phase 1, but no admin-facing
+  read endpoint until now - `AdminAuditLogListView` (`generics.ListAPIView`,
+  `filterset_fields = ["action", "target_type"]`, Super Admin only) and
+  `AuditLogSerializer` (exposes `actor_public_id` only, never the raw `actor` FK - D-05
+  applies to audit data exactly as to every other audience-facing field).
+- `apps.core` gained a **generic** platform-settings endpoint
+  (`AdminPlatformSettingsListView` + `AdminPlatformSettingUpsertView`,
+  `GET admin/settings/` / `PUT admin/settings/{key}/`) on top of the `PlatformSetting`
+  model that has existed since Phase 1. **Deliberately kept separate** from the
+  GST/commission endpoint already in `apps.payments` (`AdminPlatformSettingsView`,
+  D-02/D-04) rather than merging them - editing typed payment-calculation fields through
+  a raw-JSON generic form would be a worse UX and a validation footgun; the generic
+  endpoint is for *other* future settings (there are none seeded - the frontend's empty
+  state says so honestly, no invented settings). Reuses the existing
+  `AuditAction.PLATFORM_SETTINGS_UPDATED` audit action.
+- Frontend: `frontend/src/features/admin/AnalyticsPage.tsx` (`/admin/analytics`) and
+  `frontend/src/features/seller/SalesReportsPage.tsx` (`/seller/sales-reports`,
+  near-identical shape, seller-scoped) - stat tiles, a single-series revenue-trend line
+  chart and a single-series orders-by-status bar chart (both Recharts, one hue
+  `#12295a` matching `--primary`, no legend needed since each chart is one series - per
+  the project's dataviz skill, a legend is for identity across >=2 series, and a count-
+  by-category bar chart is one measure split by category, not multiple series), plus a
+  CSV export link (`<a href>` to the API, relying on the existing HttpOnly cookie - same
+  pattern as the Phase 9 invoice-download link, no blob/fetch handling needed).
+  `frontend/src/features/admin/AuditLogsPage.tsx` (`/admin/audit-logs`) - the existing
+  `DataTable` component, filterable by action/target type.
+  `frontend/src/features/admin/PlatformSettingsPage.tsx` (`/admin/platform-settings`) -
+  lists/edits generic settings (value edited as raw JSON text) and can add a new one; a
+  note points to the Payments & commission page for GST/commission specifically.
+- Recharts was installed this phase (`npm install recharts`) - it had been deliberately
+  **not** installed since Phase 1 specifically to avoid a dead dependency before a phase
+  that actually used it (see the roadmap's "Deferred from Phase 1" note, now resolved).
+  It lands in its own ~114 kB gzip chunk in the production build (route-level `lazy()`
+  code-splitting already in place), not the main bundle.
+- Four pre-provisioned nav items in `frontend/src/portals/config.ts` were flipped from
+  `pending(..., 13)` to `available(...)`: admin "Analytics", "Audit logs", "Platform
+  settings"; seller "Sales reports". **"Roles & permissions" (admin) stays `pending` by
+  design, not an oversight** - D-12 keeps a single `super_admin` role until a second one
+  is actually needed; building a fake roles UI now would be inventing scope.
+- **One pre-existing frontend test needed repointing, not a regression** (the same
+  pattern as Phase 12's routing-test fix): `tests/routing.test.tsx`'s "marks future
+  modules as pending phases" test had already been repointed once, to the *seller*
+  portal, after Phase 12 removed the customer's last pending item. Phase 13's "Sales
+  reports" flip removed the seller's last pending item too, so it was repointed again,
+  this time to the *admin* portal (which still has "Roles & permissions" pending).
+- Tests: `backend/tests/test_analytics.py` (7 tests - KPI/export correctness via a full
+  RFQ→quotation→order→dispatch→delivered→completed flow, admin-vs-seller scoping,
+  cross-seller isolation), 4 new tests added to the existing (not overwritten)
+  `backend/tests/test_audit.py` - admin-facing list/filter, D-05 field exposure,
+  alongside its 4 pre-existing Phase 1 login/logout/immutability tests,
+  `backend/tests/test_core_settings.py` (4 tests - create/list/update,
+  audit trail), plus one new test in `backend/tests/test_assignments.py` (stock-
+  sufficiency sorting), and `frontend/tests/analytics.test.tsx` (4 tests - admin
+  Analytics page KPI tiles + export link, admin Audit logs page list + filter, admin
+  Platform settings page list/edit/add, seller Sales reports page KPI tiles).
+
 ## 7. Current test/quality state (verify this is still true before trusting it - re-run)
 
-As of the end of Phase 12 (2026-12-04):
+As of the end of Phase 13 (2026-12-04):
 
-- Backend: `cd backend && pytest --cov` → **339 passed, 0 failed, 0 skipped**, coverage
-  **91.82%** (gate 85%). `ruff check . && ruff format --check .` clean.
+- Backend: `cd backend && pytest --cov` → **355 passed, 0 failed, 0 skipped**, coverage
+  **92.02%** (gate 85%). `ruff check . && ruff format --check .` clean.
   `python manage.py makemigrations --check --dry-run` clean.
-- Frontend: `cd frontend && npx vitest run` → **88 passed, 0 failed**. `npm run typecheck`,
+- Frontend: `cd frontend && npx vitest run` → **92 passed, 0 failed**. `npm run typecheck`,
   `npm run lint`, `npm run format:check` all clean. `npm run build` succeeds with
   route-level code-split chunks for every page.
 - Playwright e2e smoke: last run at Phase 5, 5/5 passed; not re-run since (no UI changes to
@@ -550,7 +655,7 @@ connection vars: `DB_HOST DB_PORT DB_USER DB_PASSWORD DB_NAME`. Razorpay vars
    was not actually verified - use BLOCKED/FAILED/PARTIAL honestly, as this project's
    history consistently does (see the dev-stub Razorpay, `skipped_dev` malware scanning, and
    the explicit tax-advisor disclaimer as examples of that standard being upheld).
-7. **Only the current approved phase may be implemented** - if Phase 13 has not been
-   explicitly approved by the client, don't start building `apps/analytics` just because
-   it's next on the roadmap. Phase 12 (both `apps/reviews` and `apps/complaints`) is now
-   fully done - see §6c.
+7. **Only the current approved phase may be implemented** - if Phase 14 has not been
+   explicitly approved by the client, don't start the security/performance/QA work just
+   because it's next on the roadmap. Phase 13 (`apps/analytics`, plus the audit-log and
+   generic-settings additions) is now fully done - see §6d.

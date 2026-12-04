@@ -2,6 +2,7 @@ import { createApi } from '@reduxjs/toolkit/query/react';
 import type {
   AdminAssignment,
   AdminComplaint,
+  AdminKpis,
   AdminListing,
   AdminMessage,
   AdminOrder,
@@ -13,6 +14,7 @@ import type {
   AdminShipment,
   AdminThread,
   AdminUser,
+  AuditLogEntry,
   ChangePasswordRequest,
   Complaint,
   ConfirmOtpRequest,
@@ -31,12 +33,14 @@ import type {
   MaterialGrade,
   Message,
   Notification,
+  OrderKpis,
   Organization,
   OrganizationProfile,
   Paginated,
   Payment,
   PasswordResetConfirmInput,
   PasswordResetRequestInput,
+  PlatformSetting,
   PlatformSettings,
   RegisterRequest,
   Requirement,
@@ -101,6 +105,10 @@ export const api = createApi({
     'MyComplaints',
     'SellerComplaints',
     'AdminComplaints',
+    'AdminKpis',
+    'SellerKpis',
+    'AuditLog',
+    'AdminSettings',
   ],
   endpoints: (build) => ({
     getMe: build.query<User, void>({
@@ -808,6 +816,34 @@ export const api = createApi({
       }),
       invalidatesTags: ['AdminComplaints'],
     }),
+
+    // Phase 13: KPI dashboards, CSV reports, audit log, generic platform settings (FR-ADM-01..03)
+    getAdminKpis: build.query<AdminKpis, void>({
+      query: () => '/analytics/admin/kpis/',
+      providesTags: ['AdminKpis'],
+    }),
+    getSellerKpis: build.query<OrderKpis, void>({
+      query: () => '/analytics/seller/kpis/',
+      providesTags: ['SellerKpis'],
+    }),
+    getAuditLog: build.query<
+      Paginated<AuditLogEntry>,
+      { action?: string; target_type?: string } | void
+    >({
+      query: (params) => ({ url: '/audit/admin/', params: params ?? {} }),
+      providesTags: ['AuditLog'],
+    }),
+    getAdminSettings: build.query<PlatformSetting[], void>({
+      query: () => '/admin/settings/',
+      providesTags: ['AdminSettings'],
+    }),
+    upsertAdminSetting: build.mutation<
+      PlatformSetting,
+      { key: string; value: unknown; description?: string; is_public?: boolean }
+    >({
+      query: ({ key, ...body }) => ({ url: `/admin/settings/${key}/`, method: 'PUT', body }),
+      invalidatesTags: ['AdminSettings'],
+    }),
   }),
 });
 
@@ -925,4 +961,9 @@ export const {
   useMarkComplaintInReviewMutation,
   useResolveComplaintMutation,
   useRejectComplaintMutation,
+  useGetAdminKpisQuery,
+  useGetSellerKpisQuery,
+  useGetAuditLogQuery,
+  useGetAdminSettingsQuery,
+  useUpsertAdminSettingMutation,
 } = api;

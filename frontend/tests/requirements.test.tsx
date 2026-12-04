@@ -60,6 +60,8 @@ const eligibleSeller: EligibleSeller = {
   seller_profile_id: 'sp-1',
   organization_id: 'sorg-1',
   organization_name: 'Dev Seller organisation',
+  available_kg: '1000.000',
+  meets_quantity: true,
 };
 
 const sellerAssignment: SellerAssignment = {
@@ -216,7 +218,7 @@ describe('admin RFQs & assignment page', () => {
     expect(screen.getByText(/Dev Customer organisation/)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /assign sellers/i }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Dev Seller organisation' }));
+    await userEvent.click(await screen.findByRole('button', { name: /Dev Seller organisation/ }));
     await userEvent.click(screen.getByRole('button', { name: /assign selected seller/i }));
 
     await waitFor(() => expect(screen.getAllByText('Assigned').length).toBeGreaterThan(1));

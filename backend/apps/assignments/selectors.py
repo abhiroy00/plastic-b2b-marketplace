@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.db.models import QuerySet
 
 from apps.inventory.models import ListingStatus
@@ -36,15 +38,49 @@ def _sellers_matching_requirement(requirement: Requirement) -> QuerySet[SellerPr
     return qs
 
 
-def eligible_sellers_for_requirement(requirement: Requirement) -> QuerySet[SellerProfile]:
+def eligible_sellers_for_requirement(requirement: Requirement) -> list[SellerProfile]:
     """Matching sellers not yet assigned to this requirement - for the admin's
-    assignment picker (Mode A)."""
-    return (
+    assignment picker (Mode A). Phase 13 (suggestion only, approved as a
+    surfacing of this existing selector with a stock-sufficiency signal, never
+    an auto-assignment): each seller gets ``available_kg`` (their total
+    available stock across listings matching this requirement's category/
+    grade) and ``meets_quantity`` (whether that stock covers the requirement),
+    computed in Python rather than via a DB aggregate - the matching-listings
+    filter above already fans a seller out across multiple joined rows, so an
+    ORM ``Sum`` here would double-count; the eligible-seller list is always
+    small enough (approved sellers with a matching listing) for this to cost
+    nothing. Sorted sufficient-stock-first, then by available stock
+    descending - the admin still chooses and assigns manually, nothing here
+    assigns anyone."""
+    sellers = list(
         _sellers_matching_requirement(requirement)
         .exclude(assignments__requirement=requirement)
         .select_related("organization")
+        .prefetch_related("listings__grade", "listings__inventory")
         .distinct()
     )
+
+    def _matches(listing) -> bool:
+        return (
+            listing.status == ListingStatus.APPROVED
+            and listing.is_active
+            and listing.grade.category_id == requirement.category_id
+            and (not requirement.grade_id or listing.grade_id == requirement.grade_id)
+        )
+
+    def _stock(listing) -> Decimal:
+        if not hasattr(listing, "inventory"):
+            return Decimal("0")
+        return listing.inventory.quantity_available_kg
+
+    for seller in sellers:
+        seller.available_kg = sum(
+            (_stock(listing) for listing in seller.listings.all() if _matches(listing)),
+            Decimal("0"),
+        )
+        seller.meets_quantity = seller.available_kg >= requirement.quantity_kg
+    sellers.sort(key=lambda s: (not s.meets_quantity, -s.available_kg))
+    return sellers
 
 
 def seller_matches_requirement(requirement: Requirement, seller_profile: SellerProfile) -> bool:

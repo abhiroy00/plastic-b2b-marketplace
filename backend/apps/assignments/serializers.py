@@ -35,9 +35,15 @@ class AdminAssignmentSerializer(serializers.ModelSerializer):
 
 
 class EligibleSellerSerializer(serializers.Serializer):
+    """Phase 13 (suggestion only, never auto-assigned): ``available_kg`` and
+    ``meets_quantity`` surface the existing eligible-seller selector's
+    stock-sufficiency signal to the admin's assignment picker."""
+
     seller_profile_id = serializers.UUIDField(source="id")
     organization_id = serializers.UUIDField(source="organization.id")
     organization_name = serializers.CharField(source="organization.name")
+    available_kg = serializers.DecimalField(max_digits=14, decimal_places=3)
+    meets_quantity = serializers.BooleanField()
 
 
 class AssignSellersSerializer(serializers.Serializer):

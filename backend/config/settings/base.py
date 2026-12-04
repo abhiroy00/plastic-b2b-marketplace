@@ -71,6 +71,7 @@ INSTALLED_APPS = [
     "apps.reviews",
     "apps.complaints",
     "apps.audit",
+    "apps.analytics",
 ]
 
 MIDDLEWARE = [

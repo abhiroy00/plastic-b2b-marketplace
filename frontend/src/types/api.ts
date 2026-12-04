@@ -373,10 +373,14 @@ export interface SellerAssignment {
   created_at: string;
 }
 
+/** Phase 13 (suggestion only, never auto-assigned): available_kg/meets_quantity
+ * surface the existing eligible-seller selector's stock-sufficiency signal. */
 export interface EligibleSeller {
   seller_profile_id: string;
   organization_id: string;
   organization_name: string;
+  available_kg: string;
+  meets_quantity: boolean;
 }
 
 // ---- Phase 7: Quotations ----
@@ -727,4 +731,49 @@ export interface Complaint {
 export interface AdminComplaint extends Complaint {
   customer_organization_name: string;
   seller_organization_name: string;
+}
+
+// ---- Phase 13: Advanced admin and analytics (FR-ADM-01) ----
+// Revenue is a dev-stage approximation (paid, non-cancelled orders only) -
+// not a reconciled accounting figure, same honesty standard as D-02's GST
+// placeholder.
+
+export interface MonthlyRevenuePoint {
+  month: string;
+  revenue: string;
+}
+
+export interface OrderKpis {
+  total_orders: number;
+  total_revenue: string;
+  orders_by_status: Record<OrderStatus, number>;
+  monthly_revenue: MonthlyRevenuePoint[];
+}
+
+export interface AdminKpis extends OrderKpis {
+  active_sellers_count: number;
+  pending_rfqs_count: number;
+}
+
+/** FR-ADM-02: read-only view of the existing append-only audit log. */
+export interface AuditLogEntry {
+  id: string;
+  created_at: string;
+  actor_public_id: string;
+  action: string;
+  target_type: string;
+  target_id: string;
+  metadata: Record<string, unknown>;
+  ip_address: string | null;
+}
+
+/** FR-ADM-03: a generic platform setting (GST/commission keep their own
+ * typed shape - PlatformSettings above). */
+export interface PlatformSetting {
+  key: string;
+  value: unknown;
+  description: string;
+  is_public: boolean;
+  created_at: string;
+  updated_at: string;
 }

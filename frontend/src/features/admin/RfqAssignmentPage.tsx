@@ -53,6 +53,9 @@ function AssignSellersPanel({ requirementId }: { requirementId: string }) {
   return (
     <div className="space-y-2">
       {error && <Alert variant="destructive">{getErrorMessage(error)}</Alert>}
+      <p className="text-xs text-muted-foreground">
+        Sorted by stock match - a suggestion only, the final choice is yours.
+      </p>
       <div className="flex flex-wrap gap-2">
         {eligible.data.map((s) => (
           <Button
@@ -63,6 +66,9 @@ function AssignSellersPanel({ requirementId }: { requirementId: string }) {
             onClick={() => toggle(s.seller_profile_id)}
           >
             {s.organization_name}
+            <Badge variant={s.meets_quantity ? 'secondary' : 'outline'} className="ml-1">
+              {s.available_kg} kg{s.meets_quantity ? ' · sufficient' : ''}
+            </Badge>
           </Button>
         ))}
       </div>

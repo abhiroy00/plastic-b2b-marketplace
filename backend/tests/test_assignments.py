@@ -8,7 +8,8 @@ from django.core.exceptions import ValidationError
 from apps.assignments.models import AssignmentStatus
 from apps.assignments.selectors import eligible_sellers_for_requirement
 from apps.assignments.services import accept_assignment, assign_sellers, reject_assignment
-from apps.inventory.services import approve_listing, create_listing
+from apps.inventory.models import InventoryTransactionType
+from apps.inventory.services import adjust_inventory, approve_listing, create_listing
 from apps.organizations.models import MembershipRole, OrganizationType
 from apps.organizations.services import add_member
 from apps.requirements.models import RequirementStatus
@@ -51,6 +52,31 @@ def _approved_seller_with_listing(grade):
     return user, profile
 
 
+def _approved_seller_with_stocked_listing(grade, stock_kg):
+    """Same as ``_approved_seller_with_listing`` but with stock on hand."""
+    from apps.sellers.models import SellerVerificationStatus
+    from apps.sellers.services import get_or_create_seller_profile
+
+    user = SellerFactory()
+    org = OrganizationFactory(org_type=OrganizationType.SELLER)
+    add_member(org, user, MembershipRole.OWNER)
+    profile = get_or_create_seller_profile(org)
+    profile.status = SellerVerificationStatus.APPROVED
+    profile.save(update_fields=["status"])
+    listing = create_listing(
+        profile, {"grade": grade, "price_per_kg": Decimal("10"), "moq_kg": Decimal("1")}
+    )
+    approve_listing(listing, actor=None)
+    adjust_inventory(
+        listing,
+        change_kg=stock_kg,
+        transaction_type=InventoryTransactionType.RESTOCK,
+        note="Initial stock",
+        actor=None,
+    )
+    return user, profile
+
+
 # --- Service layer -----------------------------------------------------------------
 
 
@@ -67,6 +93,30 @@ def test_eligible_sellers_matches_category_and_excludes_unapproved_listings(cust
 
     eligible = list(eligible_sellers_for_requirement(requirement))
     assert eligible == [eligible_profile]
+
+
+def test_eligible_sellers_sorted_by_stock_sufficiency(customer_with_org):
+    """Phase 13 (suggestion only, never auto-assigned): the admin's picker sorts
+    sufficient-stock sellers first, then by available stock descending - a
+    rules-based surfacing of the existing selector, not a new decision."""
+    category = MaterialCategoryFactory()
+    grade = MaterialGradeFactory(category=category)
+    requirement = _requirement(customer_with_org, category, quantity_kg=Decimal("500"))
+
+    _, short_profile = _approved_seller_with_stocked_listing(grade, Decimal("100"))
+    _, sufficient_profile = _approved_seller_with_stocked_listing(grade, Decimal("1000"))
+    _, unstocked_profile = _approved_seller_with_listing(grade)
+
+    eligible = eligible_sellers_for_requirement(requirement)
+    assert [s.id for s in eligible] == [
+        sufficient_profile.id,
+        short_profile.id,
+        unstocked_profile.id,
+    ]
+    assert eligible[0].available_kg == Decimal("1000")
+    assert eligible[0].meets_quantity is True
+    assert eligible[1].meets_quantity is False
+    assert eligible[2].available_kg == Decimal("0")
 
 
 def test_assign_sellers_transitions_requirement_to_assigned(customer_with_org):

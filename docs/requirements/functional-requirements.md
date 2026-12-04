@@ -56,7 +56,7 @@ IDs are stable references for traceability. **Status** shows delivery against th
 |---|---|---|---|
 
 ## FR-ADM Super Admin
-| FR-ADM-01 | KPI dashboards, reports/exports, configurable settings, rules-based matching | 13 | ⏳ |
+| FR-ADM-01 | KPI dashboards (Recharts), CSV reports/exports, configurable settings UI, rules-based matching (eligible-seller suggestion with a stock-sufficiency signal, admin still assigns manually) | 13 | ✅ |
 |---|---|---|---|
 | FR-ADM-02 | Audit log of sensitive actions (append-only) | 1 (foundation) | ✅ |
 | FR-ADM-03 | Platform settings model with admin-configurable values | 1 (model) | ✅ |

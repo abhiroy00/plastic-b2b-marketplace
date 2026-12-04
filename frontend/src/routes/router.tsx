@@ -35,6 +35,10 @@ const CustomerPaymentsPage = lazy(() => import('@/features/customer/PaymentsPage
 const AdminPaymentsPage = lazy(() => import('@/features/admin/PaymentsPage'));
 const SupportReviewsPage = lazy(() => import('@/features/customer/SupportReviewsPage'));
 const ComplaintsDisputesPage = lazy(() => import('@/features/admin/ComplaintsDisputesPage'));
+const SalesReportsPage = lazy(() => import('@/features/seller/SalesReportsPage'));
+const AnalyticsPage = lazy(() => import('@/features/admin/AnalyticsPage'));
+const AuditLogsPage = lazy(() => import('@/features/admin/AuditLogsPage'));
+const PlatformSettingsPage = lazy(() => import('@/features/admin/PlatformSettingsPage'));
 
 function authPage(Element: ComponentType): RouteObject['element'] {
   return (
@@ -65,6 +69,7 @@ const PORTAL_EXTRA_ROUTES: Partial<Record<PortalKey, RouteObject[]>> = {
     { path: 'customer-requests', element: <CustomerRequestsPage /> },
     { path: 'quotations', element: <SellerQuotesPage /> },
     { path: 'orders', element: <SellerOrdersPage /> },
+    { path: 'sales-reports', element: <SalesReportsPage /> },
   ],
   admin: [
     { path: 'customers', element: <CustomersPage /> },
@@ -75,6 +80,9 @@ const PORTAL_EXTRA_ROUTES: Partial<Record<PortalKey, RouteObject[]>> = {
     { path: 'orders', element: <AdminOrdersPage /> },
     { path: 'payments-commission', element: <AdminPaymentsPage /> },
     { path: 'complaints-disputes', element: <ComplaintsDisputesPage /> },
+    { path: 'analytics', element: <AnalyticsPage /> },
+    { path: 'audit-logs', element: <AuditLogsPage /> },
+    { path: 'platform-settings', element: <PlatformSettingsPage /> },
   ],
 };
 

@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-04 · Current phase: **Phase 0-12 finished locally (Phase 1 Docker/GitHub/CI still blocked, see below). Phase 13 NOT started - awaiting instruction.**
+Last updated: 2026-12-04 · Current phase: **Phase 0-13 finished locally (Phase 1 Docker/GitHub/CI still blocked, see below). Phase 14 NOT started - awaiting instruction.**
 Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (named blocker) · NOT RUN (written but never executed).
 
 ## Phase summary
@@ -19,6 +19,7 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
 | Phase 10 - Dispatch and delivery | **DONE**: `Shipment`/`DeliveryRecord` tracking (FR-LOG-01), seller-fulfilled dispatch/in-transit/delivered/delivery-failed/redispatch, customer confirm-receipt, Super Admin monitoring/override - see detail below |
 | Phase 11 - Communication and notifications | **DONE** (D-16): in-app + dev-only email notifications on the seven key status changes, shared notification bell across all three portals; admin-mediated messaging threads (`communications` app, one per requirement assignment, D-05-enforced routing) wired into the Seller/Customer/Admin RFQ-quotation pages. SMS/WhatsApp stay deferred behind `FEATURE_WHATSAPP`, per D-16 - see detail below |
 | Phase 12 - Ratings, complaints, disputes | **DONE** (D-14): verified order reviews (`reviews` app - one per completed order, auto-published, admin hide/unhide); complaints/disputes (`complaints` app - customer or seller raised on a delivered/completed order, admin-mediated `open -> in_review -> resolved/rejected` resolution, no automated refund/payout) - see detail below |
+| Phase 13 - Advanced admin and analytics | **DONE**: KPI dashboards (Recharts) for admin and seller, CSV order exports, a Super Admin audit-log viewer, a generic platform-settings console, and a stock-sufficiency "suggestion only" signal added to the existing eligible-seller picker (never an auto-assignment) - see detail below |
 
 ## Phase 1 Definition-of-Done checklist
 | Item | Status | Evidence |
@@ -606,23 +607,92 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
   `ComplaintRaisedBy` types. Both pre-provisioned `pending(..., 12)` nav items flipped to
   `available(...)`.
 
+## Phase 13 detail (2026-12-04, run on macOS + Homebrew PostgreSQL/Redis)
+- **Rules-based matching scope clarified** via `AskUserQuestion` before any code was
+  written (no roadmap decision blocked this phase, but the roadmap's wording was vague
+  enough to risk inventing scope): "suggestion only, admin final call" - the existing
+  Phase 5/6 eligible-seller selector (`apps.assignments.selectors.
+  eligible_sellers_for_requirement`) is surfaced to the admin's assignment picker with a
+  simple rules-based signal (category/grade match, already existed; stock sufficiency,
+  added this phase), sorted sufficient-stock-first. **No auto-assignment was built** - the
+  admin still chooses and clicks "Assign selected seller(s)" exactly as before; nothing
+  here assigns anyone automatically.
+- **Backend - rules-based matching**: `eligible_sellers_for_requirement` now returns a
+  Python `list` (not a `QuerySet`) with each seller annotated `available_kg` (total stock
+  across that seller's listings matching the requirement's category/grade) and
+  `meets_quantity` (whether that stock covers the requirement), computed in Python rather
+  than a DB `Sum` - the existing matching-listings filter already fans a seller out across
+  multiple joined rows, so an ORM aggregate there would double-count; the eligible-seller
+  list is always small (approved sellers with a matching listing), so this costs nothing.
+  Sorted sufficient-stock-first, then by available stock descending.
+  `EligibleSellerSerializer` gained both fields.
+- **Backend - KPI dashboards and CSV exports (FR-ADM-01)**: new `apps.analytics` app, no
+  new models - everything is derived read-only from existing data.
+  `kpis_for_orders(orders)` (shared by both audiences) returns `total_orders`,
+  `total_revenue` (paid, non-cancelled orders only - a dev-stage approximation, same
+  honesty standard as D-02's GST placeholder, not a reconciled accounting figure),
+  `orders_by_status`, and `monthly_revenue` (last 6 months, grouped by the month payment
+  was confirmed). `admin_platform_kpis()` adds `active_sellers_count` and
+  `pending_rfqs_count` (admin only). CSV export (`apps.analytics.services`) streams a
+  `text/csv` response via Python's `csv` module - D-05 discipline applies exactly as to
+  every other export/report: the admin's export includes both organisation names (an
+  admin already sees both, per every other admin serializer), the seller's export
+  includes the customer's organisation name only, never a phone/email/other contact
+  detail. Endpoints: `GET analytics/admin/kpis/`, `GET
+  analytics/admin/reports/orders/export/`, `GET analytics/seller/kpis/`, `GET
+  analytics/seller/reports/orders/export/` (seller-scoped via the existing
+  `orders_for_seller` selector).
+- **Backend - audit log viewer (FR-ADM-02)**: the `AuditLog` model and `record_audit()`
+  have existed since Phase 1 with no admin-facing read endpoint until now.
+  `apps.audit` gained `AdminAuditLogListView` (filterable by `action`/`target_type`,
+  paginated, Super Admin only) and `AuditLogSerializer` (exposes `actor_public_id` only -
+  never the raw `actor` user object, per D-05 and the model's own docstring).
+- **Backend - generic platform settings (FR-ADM-03)**: the `PlatformSetting` model has
+  existed since Phase 1; GST/commission (D-02/D-04) already had their own typed
+  admin endpoint in `apps.payments`. Added a **generic** upsert-by-key endpoint in
+  `apps.core` (`GET admin/settings/` list, `PUT admin/settings/{key}/` create-or-update)
+  for any other configurable value, so a future setting never needs a code change -
+  deliberately kept separate from the GST/commission form rather than merging them, to
+  avoid editing typed payment-calculation fields through a raw-JSON form. Audited as the
+  existing `AuditAction.PLATFORM_SETTINGS_UPDATED`. Never stores secrets (existing model
+  rule, unchanged).
+- **Frontend**: admin `AnalyticsPage` (`/admin/analytics`) - stat tiles (total orders,
+  revenue, active sellers, pending RFQs), a single-series revenue-trend line chart and a
+  single-series orders-by-status bar chart (Recharts, newly installed - deferred since
+  Phase 1 specifically to avoid a dead dependency before this phase), plus a CSV export
+  link. Seller `SalesReportsPage` (`/seller/sales-reports`) - the same shape, scoped to
+  the seller's own orders. Admin `AuditLogsPage` (`/admin/audit-logs`) - a filterable
+  `DataTable` of audit entries. Admin `PlatformSettingsPage` (`/admin/platform-settings`)
+  - lists/edits generic settings and can add a new one; a note points to the Payments &
+  commission page for GST/commission specifically. `RfqAssignmentPage`'s eligible-seller
+  picker now shows each candidate's available stock and a "sufficient" badge, sorted by
+  the backend. Four pre-provisioned nav items flipped from `pending(..., 13)` to
+  `available(...)`: admin "Analytics", "Audit logs", "Platform settings", and seller
+  "Sales reports". **"Roles & permissions" stays pending** - deliberately not built, since
+  D-12 still has only a single `super_admin` role and a second one is not yet needed. 7
+  new RTK Query endpoints/hooks; new `AdminKpis`/`OrderKpis`/`MonthlyRevenuePoint`/
+  `AuditLogEntry`/`PlatformSetting` types; `EligibleSeller` gained `available_kg`/
+  `meets_quantity`.
+
 ## Test and quality results (last run 2026-12-04)
-- Backend: pytest **339 passed / 0 failed / 0 skipped** (~22 s on this machine; 314 prior +
-  25 new across `apps.reviews` and `apps.complaints` - service-layer eligibility rules
-  (completed-only review, delivered/completed-only complaint, duplicate-review and
-  already-resolved-complaint rejection), hidden-review visibility toggling, admin
-  resolution lifecycle, and the full anonymous/own-order-only/cross-tenant-404/non-admin/
-  validation set for every new endpoint); coverage **91.82 %** (gate 85 %); Ruff lint +
-  format clean; `makemigrations --check --dry-run` clean. `manage.py check --deploy`
-  against production settings requires real secrets not present in this dev environment
-  (`DJANGO_SECRET_KEY` etc.) - unchanged limitation from earlier phases.
-- Frontend: Vitest **88 passed** (85 prior + 3 new for `SupportReviewsPage` [customer
-  review + complaint flow], `SellerOrdersPage`'s Phase 12 extension [received-review
-  display + raise-complaint flow], and `ComplaintsDisputesPage` [resolve a complaint, hide
-  a review]; one pre-existing routing test was repointed from the customer portal to the
-  seller portal, since Phase 12 leaves the customer nav with no pending items left to
-  assert on); TypeScript clean; ESLint clean; Prettier clean; production build OK (`tsc
-  --noEmit && vite build`, route-level code-split chunks confirmed for both new pages).
+- Backend: pytest **355 passed / 0 failed / 0 skipped** (~24 s on this machine; 339 prior
+  + 16 new across `apps.analytics` (7 - KPI/export correctness, admin-vs-seller scoping,
+  cross-seller isolation), `apps.audit` (4 new, admin-facing list/filter + D-05 field
+  exposure - alongside the 4 pre-existing Phase 1 login/logout/immutability tests in the
+  same file, untouched), and the generic settings endpoint in `apps.core` (4 new -
+  create/list/update, audit trail), plus a new stock-sufficiency sorting test in
+  `apps.assignments` (1)); coverage **92.02 %** (gate 85 %);
+  Ruff lint + format clean; `makemigrations --check --dry-run` clean (no new models, so
+  no new migration). `manage.py check --deploy` against production settings requires
+  real secrets not present in this dev environment (`DJANGO_SECRET_KEY` etc.) - unchanged
+  limitation from earlier phases.
+- Frontend: Vitest **92 passed** (88 prior + 4 new for `AnalyticsPage`, `AuditLogsPage`,
+  `PlatformSettingsPage`, and `SalesReportsPage`; one pre-existing routing test was
+  repointed from the seller portal to the admin portal, since Phase 13 leaves the seller
+  nav with no pending items left to assert on - the admin's "Roles & permissions" stays
+  pending); TypeScript clean; ESLint clean; Prettier clean; production build OK (`tsc
+  --noEmit && vite build`, Recharts lands in its own ~114 kB gzip chunk, loaded only on
+  the two KPI pages, not the main bundle).
 - Playwright e2e smoke: unchanged from Phase 5 (**5 passed**); Phase 8 backend was
   verified separately against the real backend via `manage.py shell`, see above.
 - Note: on this machine, running backend tests requires `DJANGO_SETTINGS_MODULE=config.settings.testing`
@@ -640,14 +710,16 @@ Python 3.13.15 · Django 5.2.19 · DRF 3.18.3 · simplejwt (see lock) · Celery 
 4. No performance baseline yet; no restore drill; no AWS resources; no independent security review.
 
 ## Deliberate deferrals / notes
-- Recharts and per-portal source folders are deferred to the phases that use them (see folder-structure).
+- Per-portal source folders are deferred to the phases that use them (see folder-structure). Recharts was installed in Phase 13 (it had been deliberately deferred since Phase 1 specifically to avoid a dead dependency before this phase).
 - Local PostgreSQL was an embedded build; its tz database was patched from the `tzdata` package. This is a local-environment workaround only.
 - Dependency choices: Django 5.2 LTS needs Python ≤ 3.13; TypeScript 6.0 until typescript-eslint supports 7 (ADR-002, ADR-009).
 - Backend `Dockerfile` has no HEALTHCHECK (health is defined in compose).
+- "Roles & permissions" (admin nav) stays `pending` by design, not an oversight - D-12 keeps a single `super_admin` role until a second one is actually needed.
 
 ## Pending business decisions
-See [requirements/open-business-decisions.md](requirements/open-business-decisions.md) (D-12, D-10, D-13, D-15, D-06, D-08, D-07, D-09, D-01..D-04, D-16 and now D-14 resolved; D-05 fully resolved - Phase 5/6/7's public-ID-only scope plus Phase 8's post-order organisation-name reveal; the legal delivery/billing/tax exception list for D-05 is still a separate open item; D-11 data retention still open).
+See [requirements/open-business-decisions.md](requirements/open-business-decisions.md) (D-12, D-10, D-13, D-15, D-06, D-08, D-07, D-09, D-01..D-04, D-16, D-14 all resolved; D-05 fully resolved - Phase 5/6/7's public-ID-only scope plus Phase 8's post-order organisation-name reveal; the legal delivery/billing/tax exception list for D-05 is still a separate open item; D-11 data retention still open). Phase 13's "rules-based matching" scope (suggestion only, never auto-assigned) was clarified via `AskUserQuestion` - not a formal register entry, since no roadmap decision blocked this phase, but recorded here for anyone revisiting the feature.
 
 ## Next recommended step
-Resolve the GitHub/Docker blockers (push, run CI, fix anything CI finds). Phase 12 is now
-fully done. Approve **Phase 13 - Advanced admin and analytics** per the roadmap.
+Resolve the GitHub/Docker blockers (push, run CI, fix anything CI finds). Phase 13 is now
+fully done. Approve **Phase 14 - Security, performance, QA** per the roadmap (needs D-18:
+backup RPO/RTO, before the backup-restore-drill part of that phase).

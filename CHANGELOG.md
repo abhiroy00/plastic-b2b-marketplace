@@ -4,6 +4,50 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
 
 ## [Unreleased]
 
+### Added - Phase 13 (Advanced admin and analytics)
+- Rules-based matching scope clarified via `AskUserQuestion` (no roadmap
+  decision blocked this phase, but its wording was vague): "suggestion
+  only, admin final call" - never an auto-assignment.
+- `apps.assignments.selectors.eligible_sellers_for_requirement` now
+  returns each matching seller's `available_kg` and `meets_quantity`
+  (stock-sufficiency against the requirement), sorted sufficient-first;
+  computed in Python to avoid a fan-out double-count from the existing
+  matching-listings filter. Admin's assignment picker shows the signal
+  and sort order; assignment itself is still manual.
+- New `apps.analytics` app (no new models): `kpis_for_orders()` (total
+  orders, revenue - paid/non-cancelled orders only, a dev-stage
+  approximation like D-02's GST placeholder - orders-by-status, 6-month
+  revenue trend) shared by admin and seller; `admin_platform_kpis()` adds
+  active-sellers/pending-RFQ counts. CSV export via Python's `csv` module
+  (D-05: admin export has both org names, seller export has the
+  customer's name only). Endpoints: `GET analytics/admin/kpis/`, `GET
+  analytics/admin/reports/orders/export/`, `GET analytics/seller/kpis/`,
+  `GET analytics/seller/reports/orders/export/`.
+- `apps.audit` gained a read-only admin endpoint (`GET audit/admin/`,
+  filterable by action/target type) for the append-only `AuditLog` that
+  has existed since Phase 1 - D-05: exposes `actor_public_id` only.
+- `apps.core` gained a generic platform-settings endpoint (`GET
+  admin/settings/`, `PUT admin/settings/{key}/`) for any configurable
+  value beyond GST/commission (which keep their own typed endpoint in
+  `apps.payments`), audited.
+- Frontend: admin `AnalyticsPage` and seller `SalesReportsPage` (stat
+  tiles + Recharts revenue-trend line and orders-by-status bar charts,
+  plus a CSV export link); admin `AuditLogsPage` (filterable table);
+  admin `PlatformSettingsPage` (list/edit/add generic settings).
+  `RfqAssignmentPage`'s eligible-seller picker shows a stock-sufficiency
+  badge. Recharts installed (deferred since Phase 1 to avoid a dead
+  dependency before now). Four pre-provisioned nav items flipped from
+  pending to available; "Roles & permissions" stays pending by design
+  (D-12: a second admin role isn't needed yet). 7 new RTK Query
+  endpoints/hooks; new `AdminKpis`/`OrderKpis`/`MonthlyRevenuePoint`/
+  `AuditLogEntry`/`PlatformSetting` types; `EligibleSeller` extended.
+- Backend: 355 tests pass (16 new), 92.02% coverage (gate 85%), Ruff
+  lint+format clean, no migration drift (no new models). Frontend: 92
+  tests pass (4 new, 1 pre-existing routing test repointed from the
+  seller to the admin portal since Phase 13 leaves the seller nav with
+  no pending items to assert on), TypeScript/ESLint/Prettier clean,
+  production build OK (Recharts in its own ~114 kB gzip chunk).
+
 ### Added - Phase 12 (Ratings, complaints, disputes)
 - D-14 resolved (`AskUserQuestion`, all "Recommended" options): (1) reviews -
   verified only, auto-published: one review per `completed` order, public
