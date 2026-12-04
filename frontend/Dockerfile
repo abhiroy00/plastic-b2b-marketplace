@@ -12,10 +12,17 @@ RUN npm run build
 FROM nginx:1.28-alpine AS runtime
 # Pull in Alpine security patches released after this base image tag was built (openssl,
 # curl, libxml2, busybox, zlib, etc. - the Trivy CI scan catches these) - the base image
-# tag is not repinned often enough to carry them automatically. nginx itself is named
-# explicitly: the official image pins it to an exact version/release in /etc/apk/world,
-# which a blanket "apk upgrade" does not override.
-RUN apk update && apk upgrade --no-cache && apk add --no-cache --upgrade nginx
+# tag is not repinned often enough to carry them automatically.
+RUN apk update && apk upgrade --no-cache
+# nginx itself is installed by the upstream Dockerfile from nginx.org's own apk package
+# repository (not Alpine's distro repo - confirmed against nginxinc/docker-nginx's
+# Dockerfile source), via a one-off "-X <url>" repo that is never added to
+# /etc/apk/repositories. A plain "apk upgrade"/"apk add --upgrade nginx" therefore looks
+# in the wrong repo and silently does nothing. Re-point at the same nginx.org repo,
+# matching this image's own Alpine branch, the same way upstream does.
+RUN apk add --no-cache --upgrade \
+    -X "https://nginx.org/packages/alpine/v$(cut -d. -f1,2 /etc/alpine-release)/main" \
+    nginx
 # Remove the default site; our templates are rendered by the stock envsubst entrypoint.
 RUN rm -f /etc/nginx/conf.d/default.conf
 COPY infrastructure/nginx/nginx.conf /etc/nginx/nginx.conf
