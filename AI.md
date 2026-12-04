@@ -699,13 +699,15 @@ than trusting this snapshot.
    job reach the Trivy repository/IaC scan for the first time ever, surfacing 4 real HIGH
    findings, all fixed: `user nginx;` added to `infrastructure/nginx/nginx.conf` (worker
    privilege drop; the Dockerfile's missing `USER` is accepted via `.trivyignore` since
-   the master must stay root to bind ports 80/443), the `AlertTopic` SNS topic now
-   KMS-encrypted, the `BackupBucket` S3 bucket moved to a new customer-managed KMS key,
-   and a confirmed Trivy CloudFormation-vs-Terraform limitation on the already-correct
-   IMDSv2 config accepted via `.trivyignore` citing `aquasecurity/trivy` discussion #5792.
-   `cfn-lint`/shell syntax checks pass locally; full CI confirmation is pending the next
-   run. The Shell/CloudFormation lint step has still never run - it's the one step after
-   this.
+   the master must stay root to bind ports 80/443), the `AlertTopic` SNS topic and
+   `BackupBucket` S3 bucket each moved to their own new customer-managed KMS key (a first
+   SNS attempt using the AWS-managed `alias/aws/sns` key cleared one finding but tripped a
+   second, stricter one requiring a customer-managed key - caught by a second real CI run
+   and fixed), and a confirmed Trivy CloudFormation-vs-Terraform limitation on the
+   already-correct IMDSv2 config accepted via `.trivyignore` citing `aquasecurity/trivy`
+   discussion #5792. `cfn-lint`, shell syntax checks, and a locally-installed real `trivy
+   config` scan (0.76.2) all confirm **0 misconfigurations** across every scanned file.
+   The Shell/CloudFormation lint step has still never run - it's the one step after this.
 4. **ClamAV is not installed locally** - every file upload in local testing is honestly
    marked `scan_status: "skipped_dev"`, never `"clean"`. The scanning code is fail-closed
    and production refuses to start with scanning disabled, but genuine virus-scanning has

@@ -36,7 +36,11 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
   `infrastructure/nginx/nginx.conf` so worker processes drop root privilege (the master
   must stay root to bind ports 80/443, so `frontend/Dockerfile`'s missing `USER`
   instruction is accepted via `.trivyignore` with that justification); added
-  `KmsMasterKeyId: alias/aws/sns` to the `AlertTopic` SNS topic; added a new
+  a new `AlertTopicKey` customer-managed KMS key (rotation enabled, key policy grants
+  `cloudwatch.amazonaws.com` publish access) to the `AlertTopic` SNS topic - an initial
+  attempt using the AWS-managed `alias/aws/sns` key cleared `AWS-0095` but tripped a
+  second finding, `AWS-0136` (must be customer-managed), caught and fixed properly on the
+  next CI run; added a new
   `BackupBucketKey` customer-managed KMS key (rotation enabled) and switched the
   `BackupBucket` S3 bucket from SSE-S3/AES256 to SSE-KMS with it; accepted a confirmed
   Trivy CloudFormation-vs-Terraform limitation on `AppInstance`'s already-correct IMDSv2

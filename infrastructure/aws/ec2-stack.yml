@@ -184,10 +184,35 @@ Resources:
       Domain: vpc
       InstanceId: !Ref AppInstance
 
+  AlertTopicKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: Customer-managed key for the CloudWatch alarm SNS topic.
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowAccountRootFullAccess
+            Effect: Allow
+            Principal: {AWS: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"}
+            Action: "kms:*"
+            Resource: "*"
+          - Sid: AllowCloudWatchToPublishEncryptedAlarms
+            Effect: Allow
+            Principal: {Service: cloudwatch.amazonaws.com}
+            Action: [kms:GenerateDataKey*, kms:Decrypt]
+            Resource: "*"
+
+  AlertTopicKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: alias/plastic-b2b-alert-topic
+      TargetKeyId: !Ref AlertTopicKey
+
   AlertTopic:
     Type: AWS::SNS::Topic
     Properties:
-      KmsMasterKeyId: alias/aws/sns
+      KmsMasterKeyId: !Ref AlertTopicKey
       Subscription: [{Protocol: email, Endpoint: !Ref AlertEmail}]
 
   StatusCheckAlarm:
