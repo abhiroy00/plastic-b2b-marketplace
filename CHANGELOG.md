@@ -45,8 +45,14 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
   `BackupBucket` S3 bucket from SSE-S3/AES256 to SSE-KMS with it; accepted a confirmed
   Trivy CloudFormation-vs-Terraform limitation on `AppInstance`'s already-correct IMDSv2
   config via `.trivyignore`, citing `aquasecurity/trivy` discussion #5792. `cfn-lint` and
-  shell syntax checks pass locally; full CI confirmation of this batch is pending the next
-  run.
+  shell syntax checks passed locally before pushing.
+- A follow-up fix was needed: the SNS topic's first encryption attempt used the
+  AWS-managed `alias/aws/sns` key, which cleared one finding but tripped a second,
+  stricter one (`AVD-AWS-0136`: must be customer-managed) - added a dedicated
+  `AlertTopicKey` and fixed it properly.
+- **CI run 47300231125 (2026-12-04): every single step in every job passes - the first
+  fully-green CI run this project has ever had** - including the Shell/CloudFormation
+  lint step, which had never even executed before this run.
 
 ### Added - Phase 15 (Production deployment and UAT) - prep-only, no AWS calls
 - Scope resolved via `AskUserQuestion`: D-17/D-19/D-20/D-21 are still open and

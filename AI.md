@@ -706,8 +706,13 @@ than trusting this snapshot.
    and fixed), and a confirmed Trivy CloudFormation-vs-Terraform limitation on the
    already-correct IMDSv2 config accepted via `.trivyignore` citing `aquasecurity/trivy`
    discussion #5792. `cfn-lint`, shell syntax checks, and a locally-installed real `trivy
-   config` scan (0.76.2) all confirm **0 misconfigurations** across every scanned file.
-   The Shell/CloudFormation lint step has still never run - it's the one step after this.
+   config` scan (0.76.2) all confirmed **0 misconfigurations** across every scanned file
+   before pushing (one follow-up fix was needed: the SNS topic's first encryption
+   attempt used the AWS-managed `alias/aws/sns` key, which cleared one finding but
+   tripped a second, stricter one requiring a customer-managed key). **CI run
+   47300231125 (2026-12-04) confirms every single step in every job now passes - the
+   first fully-green CI run this project has ever had**, including the
+   Shell/CloudFormation lint step, which had never even executed before this run.
 4. **ClamAV is not installed locally** - every file upload in local testing is honestly
    marked `scan_status: "skipped_dev"`, never `"clean"`. The scanning code is fail-closed
    and production refuses to start with scanning disabled, but genuine virus-scanning has
