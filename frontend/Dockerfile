@@ -11,9 +11,11 @@ RUN npm run build
 
 FROM nginx:1.28-alpine AS runtime
 # Pull in Alpine security patches released after this base image tag was built (openssl,
-# curl, libxml2, busybox, zlib, nginx itself, etc. - the Trivy CI scan catches these) -
-# the base image tag is not repinned often enough to carry them automatically.
-RUN apk update && apk upgrade --no-cache
+# curl, libxml2, busybox, zlib, etc. - the Trivy CI scan catches these) - the base image
+# tag is not repinned often enough to carry them automatically. nginx itself is named
+# explicitly: the official image pins it to an exact version/release in /etc/apk/world,
+# which a blanket "apk upgrade" does not override.
+RUN apk update && apk upgrade --no-cache && apk add --no-cache --upgrade nginx
 # Remove the default site; our templates are rendered by the stock envsubst entrypoint.
 RUN rm -f /etc/nginx/conf.d/default.conf
 COPY infrastructure/nginx/nginx.conf /etc/nginx/nginx.conf
