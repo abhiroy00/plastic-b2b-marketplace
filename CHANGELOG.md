@@ -28,9 +28,21 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
   (nginx 1.31.10-r1 on Alpine 3.24 - the newest build nginx.org's own mainline apk repo
   publishes, confirmed against its live package index and against `nginxinc/docker-nginx`'s
   Dockerfile source). This is a genuine stable->mainline version-line change, not a
-  same-release patch, and is recorded as a deliberate, user-approved substitution. Whether
-  it clears Trivy's specific CVE findings is pending the next CI run - see
-  docs/security/security-checklist.md.
+  same-release patch, and is recorded as a deliberate, user-approved substitution.
+  **Confirmed by CI run 47297890351: the edge-image Trivy scan now passes for the first
+  time.**
+- That fix let CI reach the Trivy repository/IaC misconfiguration scan for the first time
+  ever, surfacing 4 real HIGH findings, all fixed: added `user nginx;` to
+  `infrastructure/nginx/nginx.conf` so worker processes drop root privilege (the master
+  must stay root to bind ports 80/443, so `frontend/Dockerfile`'s missing `USER`
+  instruction is accepted via `.trivyignore` with that justification); added
+  `KmsMasterKeyId: alias/aws/sns` to the `AlertTopic` SNS topic; added a new
+  `BackupBucketKey` customer-managed KMS key (rotation enabled) and switched the
+  `BackupBucket` S3 bucket from SSE-S3/AES256 to SSE-KMS with it; accepted a confirmed
+  Trivy CloudFormation-vs-Terraform limitation on `AppInstance`'s already-correct IMDSv2
+  config via `.trivyignore`, citing `aquasecurity/trivy` discussion #5792. `cfn-lint` and
+  shell syntax checks pass locally; full CI confirmation of this batch is pending the next
+  run.
 
 ### Added - Phase 15 (Production deployment and UAT) - prep-only, no AWS calls
 - Scope resolved via `AskUserQuestion`: D-17/D-19/D-20/D-21 are still open and

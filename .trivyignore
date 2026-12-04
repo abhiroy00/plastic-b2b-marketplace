@@ -4,3 +4,18 @@
 AVD-AWS-0107
 # Egress is open on purpose: image pulls, OS updates, SMTP and (Phase 9) Razorpay API calls.
 AVD-AWS-0104
+
+# frontend/Dockerfile intentionally has no USER instruction: nginx's master process must
+# stay root to bind privileged ports 80/443 - adding `USER nginx` to the Dockerfile would
+# break that bind entirely. Worker processes (which actually handle requests) already drop
+# to the unprivileged "nginx" user via `user nginx;` in infrastructure/nginx/nginx.conf,
+# which this Dockerfile-only static check cannot see.
+AVD-DS-0002
+
+# Confirmed Trivy limitation (2026-12-04), not a real finding: AppInstance in
+# infrastructure/aws/ec2-stack.yml already sets MetadataOptions.HttpTokens: required
+# (IMDSv2 enforced) and HttpPutResponseHopLimit: 1 - but AVD-AWS-0028 is written against
+# Terraform's aws_instance resource and is known to misfire on CloudFormation
+# AWS::EC2::Instance even when MetadataOptions is correct; see
+# https://github.com/aquasecurity/trivy/discussions/5792.
+AVD-AWS-0028

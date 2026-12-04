@@ -694,10 +694,18 @@ than trusting this snapshot.
    switched from `nginx:1.28-alpine` to `nginx:mainline-alpine` (nginx 1.31.10-r1 on
    Alpine 3.24 - the newest build nginx.org's own mainline repo publishes). This is a
    genuine stable->mainline version-line change, done at explicit user request and
-   recorded as such in `docs/security/security-checklist.md`; whether it actually clears
-   Trivy's specific findings is pending the next CI run, not yet confirmed. The Trivy
-   repository/IaC scan and the Shell/CloudFormation lint step still haven't run, because
-   the job stops at this one remaining (now possibly-fixed) step.
+   recorded as such in `docs/security/security-checklist.md`. **Confirmed by CI run
+   47297890351: the edge-image Trivy scan now passes for the first time.** That let the
+   job reach the Trivy repository/IaC scan for the first time ever, surfacing 4 real HIGH
+   findings, all fixed: `user nginx;` added to `infrastructure/nginx/nginx.conf` (worker
+   privilege drop; the Dockerfile's missing `USER` is accepted via `.trivyignore` since
+   the master must stay root to bind ports 80/443), the `AlertTopic` SNS topic now
+   KMS-encrypted, the `BackupBucket` S3 bucket moved to a new customer-managed KMS key,
+   and a confirmed Trivy CloudFormation-vs-Terraform limitation on the already-correct
+   IMDSv2 config accepted via `.trivyignore` citing `aquasecurity/trivy` discussion #5792.
+   `cfn-lint`/shell syntax checks pass locally; full CI confirmation is pending the next
+   run. The Shell/CloudFormation lint step has still never run - it's the one step after
+   this.
 4. **ClamAV is not installed locally** - every file upload in local testing is honestly
    marked `scan_status: "skipped_dev"`, never `"clean"`. The scanning code is fail-closed
    and production refuses to start with scanning disabled, but genuine virus-scanning has

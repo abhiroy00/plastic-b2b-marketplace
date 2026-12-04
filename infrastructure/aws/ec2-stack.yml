@@ -50,6 +50,35 @@ Resources:
         - {IpProtocol: -1, CidrIp: 0.0.0.0/0, Description: "Outbound for updates, GHCR, email and payment providers"}
       Tags: [{Key: Name, Value: plastic-b2b-web}]
 
+  BackupBucketKey:
+    Type: AWS::KMS::Key
+    Condition: WithBucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: Customer-managed key for the backup/deploy-bundle S3 bucket.
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowAccountRootFullAccess
+            Effect: Allow
+            Principal: {AWS: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"}
+            Action: "kms:*"
+            Resource: "*"
+          - Sid: AllowInstanceRoleToUseKey
+            Effect: Allow
+            Principal: {AWS: !GetAtt InstanceRole.Arn}
+            Action: [kms:Decrypt, kms:GenerateDataKey]
+            Resource: "*"
+
+  BackupBucketKeyAlias:
+    Type: AWS::KMS::Alias
+    Condition: WithBucket
+    Properties:
+      AliasName: alias/plastic-b2b-backup-bucket
+      TargetKeyId: !Ref BackupBucketKey
+
   BackupBucket:
     Type: AWS::S3::Bucket
     Condition: WithBucket
@@ -58,7 +87,8 @@ Resources:
     Properties:
       BucketEncryption:
         ServerSideEncryptionConfiguration:
-          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: "aws:kms", KMSMasterKeyID: !Ref BackupBucketKey}
+            BucketKeyEnabled: true
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
@@ -157,6 +187,7 @@ Resources:
   AlertTopic:
     Type: AWS::SNS::Topic
     Properties:
+      KmsMasterKeyId: alias/aws/sns
       Subscription: [{Protocol: email, Endpoint: !Ref AlertEmail}]
 
   StatusCheckAlarm:
