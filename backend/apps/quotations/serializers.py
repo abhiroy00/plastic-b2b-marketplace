@@ -125,6 +125,7 @@ class CustomerQuotationSerializer(serializers.ModelSerializer):
     requirement_public_id = serializers.CharField(
         source="assignment.requirement.public_id", read_only=True
     )
+    assignment_id = serializers.UUIDField(read_only=True)
     seller_public_id = serializers.SerializerMethodField()
 
     class Meta:
@@ -134,6 +135,7 @@ class CustomerQuotationSerializer(serializers.ModelSerializer):
             "public_id",
             "requirement_id",
             "requirement_public_id",
+            "assignment_id",
             "seller_public_id",
             "price_per_kg",
             "quantity_kg",

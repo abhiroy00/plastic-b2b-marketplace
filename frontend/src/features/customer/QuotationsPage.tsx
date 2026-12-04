@@ -6,6 +6,7 @@ import {
   useRejectQuotationMutation,
 } from '@/api/api';
 import { EmptyState } from '@/components/EmptyState';
+import { MessageThread } from '@/components/MessageThread';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -110,6 +111,7 @@ function QuotationCard({ quotation }: { quotation: CustomerQuotation }) {
             <RejectAction quotationId={quotation.id} />
           </div>
         )}
+        <MessageThread role="customer" assignmentId={quotation.assignment_id} />
       </CardContent>
     </Card>
   );

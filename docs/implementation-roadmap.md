@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Rule: complete and verify one phase, update `docs/project-status.md`, then wait for approval before the next. Phase 0-10 are complete; **Phase 11's notification half is done, its `communications` (admin-mediated messaging) half is not built yet - see `docs/project-status.md`. Phase 12 has not been started.**
+Rule: complete and verify one phase, update `docs/project-status.md`, then wait for approval before the next. Phase 0-11 are complete; **Phase 12 has not been started.**
 
 | Phase | Scope | Key deliverables | Depends on decisions |
 |---|---|---|---|
@@ -15,7 +15,7 @@ Rule: complete and verify one phase, update `docs/project-status.md`, then wait 
 | **8 - Orders** ✅ | Idempotent confirmation, inventory reservation, order state machine, history, cancellation | `orders` | D-07, D-09 |
 | **9 - Payments, invoices, commission** ✅ | Razorpay payment (dev-stub pending real credentials), flat configurable GST, ReportLab PDF invoices, flat configurable commission, manual seller payout tracking | `payments` | **D-01..D-04** (resolved) |
 | **10 - Dispatch and delivery** ✅ | Shipments, delivery tracking and confirmation, completion | `logistics` | - |
-| **11 - Communication and notifications** ⚠ partial | In-app + email, admin-mediated messages, provider interfaces/flags; SMS/WhatsApp when approved | `communications` (not built), `notifications` ✅ | D-16 (resolved) |
+| **11 - Communication and notifications** ✅ | In-app + email, admin-mediated messages, provider interfaces/flags; SMS/WhatsApp when approved | `communications` ✅, `notifications` ✅ | D-16 (resolved) |
 | **12 - Ratings, complaints, disputes** | Verified reviews, complaints, dispute resolution, admin intervention | `reviews`, `complaints` | D-14 |
 | **13 - Advanced admin and analytics** | KPI dashboards (Recharts), reports/exports, settings UI, rules-based matching | `analytics` | - |
 | **14 - Security, performance, QA** | Full security/authorization/privacy testing, pen test, load + concurrency tests, UI/UX review, E2E, **backup restore drill** | reports, fixes | D-18 |

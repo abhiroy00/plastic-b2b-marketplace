@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-03 · Current phase: **Phase 0-11 finished locally (Phase 1 Docker/GitHub/CI still blocked, see below). Phase 12 NOT started - awaiting instruction.**
+Last updated: 2026-12-04 · Current phase: **Phase 0-11 finished locally (Phase 1 Docker/GitHub/CI still blocked, see below). Phase 12 NOT started - awaiting instruction.**
 Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (named blocker) · NOT RUN (written but never executed).
 
 ## Phase summary
@@ -17,7 +17,7 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
 | Phase 8 - Orders | **DONE**: idempotent order confirmation from an approved quotation, inventory reservation/release, payment-state housekeeping, cancellation, D-05 post-order identity reveal - see detail below |
 | Phase 9 - Payments, invoices, commission | **DONE**: Razorpay payment (dev-stub when no real credentials are configured), platform invoices (D-01), flat configurable GST (D-02) and commission (D-04), manual seller payout tracking (D-03) - see detail below |
 | Phase 10 - Dispatch and delivery | **DONE**: `Shipment`/`DeliveryRecord` tracking (FR-LOG-01), seller-fulfilled dispatch/in-transit/delivered/delivery-failed/redispatch, customer confirm-receipt, Super Admin monitoring/override - see detail below |
-| Phase 11 - Communication and notifications | **PARTIAL** (D-16): in-app + dev-only email notifications on the seven key status changes, shared notification bell across all three portals - **DONE**. Admin-mediated messaging threads (`communications` app, FR-COM-01's "message history" half) and SMS/WhatsApp - **NOT BUILT**, deferred - see detail below |
+| Phase 11 - Communication and notifications | **DONE** (D-16): in-app + dev-only email notifications on the seven key status changes, shared notification bell across all three portals; admin-mediated messaging threads (`communications` app, one per requirement assignment, D-05-enforced routing) wired into the Seller/Customer/Admin RFQ-quotation pages. SMS/WhatsApp stay deferred behind `FEATURE_WHATSAPP`, per D-16 - see detail below |
 
 ## Phase 1 Definition-of-Done checklist
 | Item | Status | Evidence |
@@ -519,36 +519,57 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
   page). RTK Query: 4 new endpoints/hooks (`getMyNotifications`, `getMyUnreadNotification
   Count`, `markNotificationRead`, `markAllNotificationsRead`); new `Notification`/
   `NotificationType` types in `types/api.ts`.
-- **NOT built this phase** (scope gap - flagged rather than silently dropped per
-  CLAUDE.md): the `communications` app (admin-mediated messaging threads between
-  customer/seller/admin, FR-COM-01's "message history, admin-mediated messaging" half;
-  the ERD's `COMMUNICATION_THREAD`/`MESSAGE` entities). D-16 settled the notification
-  *channel* decisions but did not design the messaging-thread data model or its D-05
-  enforcement (who sees which message, how admin relays between two parties that must
-  never contact each other directly); that needs its own pass before being built. SMS/
-  WhatsApp (FR-COM-02) remain behind `FEATURE_WHATSAPP`, unchanged.
+- **Communications half, added 2026-12-04**: new `apps.communications` app closes the
+  Phase 11 gap flagged on 2026-12-03 (FR-COM-01's "message history, admin-mediated
+  messaging" half; the ERD's `COMMUNICATION_THREAD`/`MESSAGE` entities). `CommunicationThread`
+  is one row **per `RequirementAssignment`** - the earliest point a customer and seller are
+  linked (Mode A and B alike), spanning RFQ response through quotation and order - created
+  lazily on first message. D-05's "customer and seller never communicate directly" is
+  enforced structurally, not by a content filter: `Message.audience` controls who besides
+  Super Admin may ever read it. A customer- or seller-authored message always gets its own
+  side's audience value (`customer`/`seller`), **forced server-side, never accepted from
+  that caller** - it reaches the other party only if Super Admin re-posts it with an
+  explicit `audience` of `seller`/`customer`/`both`, or keeps it `internal` (visible to
+  Super Admin only). This is the entire mediation mechanism. Endpoints: `GET/POST
+  communications/mine/assignments/{id}/messages/` (customer, own assignment only - 404 on
+  another's), `GET/POST communications/seller/assignments/{id}/messages/` (seller, same
+  rule), `GET communications/admin/` (thread list/monitoring), `GET/POST
+  communications/admin/assignments/{id}/messages/` (Super Admin sees every message
+  regardless of audience and is the only caller who may choose one; relaying is audited as
+  `communication.message.relayed`). One `MessageSerializer` serves customer and seller
+  alike (never exposes `audience`, which would reveal routing/internal-note detail that
+  isn't their business); `AdminMessageSerializer` adds it. Added `assignment_id` to
+  `CustomerQuotationSerializer` (a bare UUID, not an identity field, so no new D-05
+  exposure) so the customer's own page can address its own thread.
+- **Frontend (communications half)**: a reusable `MessageThread` component
+  (collapsible list + compose box, with an audience selector shown only for the admin
+  role) dropped into the three pages where a customer and seller are already linked:
+  seller `CustomerRequestsPage` (assignment available as soon as it exists), customer
+  `QuotationsPage` (once a quotation exists for that assignment), and admin
+  `QuotationReviewPage` (same). No new pages or routes, consistent with how Phase 10 was
+  built. 7 new RTK Query endpoints/hooks; new `Message`/`AdminMessage`/`AdminThread`/
+  `MessageAudience` types.
+- **Known scope limitation, not a bug**: the customer can only reach a given seller's
+  thread once that seller's quotation exists (there is no customer-facing assignment list
+  before that point); the seller and Super Admin can reach it from the moment the
+  assignment is created. This was a deliberate scope choice to avoid adding a new
+  customer-facing assignment endpoint/page for this pass - revisit if customers need to
+  message a seller before a quote is submitted.
 
-## Test and quality results (last run 2026-12-03)
-- Backend: pytest **301 passed / 0 failed / 0 skipped** (~19 s on this machine; 287 prior +
-  14 new for `apps.notifications` - `notify`/`mark_read`/`mark_all_read` service behaviour,
-  all seven hook points firing the right notification to the right party, and the full
-  anonymous/own-notifications-only/cross-user-404/validation set for every new endpoint);
-  coverage **91.68 %** (gate 85 %); Ruff lint + format clean; `makemigrations --check
-  --dry-run` clean. `manage.py check --deploy` against production settings requires real
-  secrets not present in this dev environment (`DJANGO_SECRET_KEY` etc.) - unchanged
-  limitation from earlier phases, not a Phase 11 regression.
-- Frontend: Vitest **81 passed** (77 prior + 4 new for the notification bell - unread
-  badge, listing, mark-read, mark-all-read, empty state - across the shared portal
-  header); TypeScript clean; ESLint clean; Prettier clean; production build OK (`tsc
+## Test and quality results (last run 2026-12-04)
+- Backend: pytest **314 passed / 0 failed / 0 skipped** (~18 s on this machine; 301 prior +
+  13 new for `apps.communications` - audience-based visibility for customer/seller/admin,
+  admin relay reaching the chosen audience, internal notes staying admin-only, lazy thread
+  creation, and the full anonymous/own-thread-only/cross-tenant-404/non-admin/validation
+  set for every new endpoint); coverage **91.77 %** (gate 85 %); Ruff lint + format clean;
+  `makemigrations --check --dry-run` clean. `manage.py check --deploy` against production
+  settings requires real secrets not present in this dev environment
+  (`DJANGO_SECRET_KEY` etc.) - unchanged limitation from earlier phases.
+- Frontend: Vitest **85 passed** (81 prior + 4 new for the `MessageThread` component -
+  seller post/view, seller-cannot-see-customer-side, customer post/view, admin relay to
+  seller); TypeScript clean; ESLint clean; Prettier clean; production build OK (`tsc
   --noEmit && vite build`, route-level code-split chunks confirmed). No new pages or
-  routes were added - the bell lives in the existing shared `PortalLayout` header. One
-  pre-existing routing test's pending-nav-item count assertion was loosened
-  (`toBeGreaterThan(1)` -> `toBeGreaterThan(0)`) since removing the "Notifications"
-  placeholder left the customer portal with one pending nav item instead of two; the test
-  utility's `mockApi()` now defaults `GET /notifications/mine/unread-count/` to `{
-  unread_count: 0 }` so the 11 pre-existing test files that render a portal page did not
-  all need to mock the header's new polling call individually (any test may still override
-  it explicitly).
+  routes were added for either half of Phase 11.
 - Playwright e2e smoke: unchanged from Phase 5 (**5 passed**); Phase 8 backend was
   verified separately against the real backend via `manage.py shell`, see above.
 - Note: on this machine, running backend tests requires `DJANGO_SETTINGS_MODULE=config.settings.testing`
@@ -575,4 +596,6 @@ Python 3.13.15 · Django 5.2.19 · DRF 3.18.3 · simplejwt (see lock) · Celery 
 See [requirements/open-business-decisions.md](requirements/open-business-decisions.md) (D-12, D-10, D-13, D-15, D-06, D-08, D-07, D-09, D-01..D-04 and now D-16 resolved; D-05 fully resolved - Phase 5/6/7's public-ID-only scope plus Phase 8's post-order organisation-name reveal; the legal delivery/billing/tax exception list for D-05 is still a separate open item; D-11 data retention still open).
 
 ## Next recommended step
-Resolve the GitHub/Docker blockers (push, run CI, fix anything CI finds). Decide whether to close the Phase 11 gap (the `communications` admin-mediated messaging app) before moving on, or to carry it forward into **Phase 12 - Ratings, complaints, disputes** (needs D-14); either way, Phase 12 itself still needs D-14 settled first.
+Resolve the GitHub/Docker blockers (push, run CI, fix anything CI finds). Phase 11 is now
+fully done. Approve **Phase 12 - Ratings, complaints, disputes** per the roadmap (needs
+D-14: review eligibility and moderation policy, to be settled first).

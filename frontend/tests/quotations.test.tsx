@@ -114,6 +114,7 @@ const customerQuotation: CustomerQuotation = {
   public_id: 'QT-2026-00001',
   requirement_id: 'req-1',
   requirement_public_id: 'RFQ-2026-00001',
+  assignment_id: 'assignment-1',
   seller_public_id: 'SL0001',
   price_per_kg: '95.50',
   quantity_kg: '500.000',

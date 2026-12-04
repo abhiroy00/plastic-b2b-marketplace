@@ -450,6 +450,7 @@ export interface CustomerQuotation {
   public_id: string;
   requirement_id: string;
   requirement_public_id: string;
+  assignment_id: string;
   seller_public_id: string;
   price_per_kg: string;
   quantity_kg: string;
@@ -645,5 +646,35 @@ export interface Notification {
   link: string;
   is_read: boolean;
   read_at: string | null;
+  created_at: string;
+}
+
+// ---- Phase 11 (communications half): admin-mediated messaging threads ----
+
+export type MessageSenderRole = 'customer' | 'seller' | 'admin';
+export type MessageAudience = 'customer' | 'seller' | 'both' | 'internal';
+
+/** What the customer or seller sees of their own thread - never the other
+ * party's identity (which never appears in this queryset at all, D-05) and
+ * never `audience` routing detail. A message reaches the other party only
+ * if Super Admin relays it. */
+export interface Message {
+  id: string;
+  sender_role: MessageSenderRole;
+  body: string;
+  created_at: string;
+}
+
+/** Super Admin's view: every message on the thread, plus its routing state. */
+export interface AdminMessage extends Message {
+  audience: MessageAudience;
+}
+
+export interface AdminThread {
+  id: string;
+  assignment: string;
+  requirement_public_id: string;
+  seller_organization_name: string;
+  message_count: number;
   created_at: string;
 }

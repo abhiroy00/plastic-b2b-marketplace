@@ -6,6 +6,7 @@ import {
   useRejectAssignmentMutation,
 } from '@/api/api';
 import { EmptyState } from '@/components/EmptyState';
+import { MessageThread } from '@/components/MessageThread';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -109,6 +110,7 @@ function AssignmentCard({ assignment }: { assignment: SellerAssignment }) {
             <RejectAction assignmentId={assignment.id} />
           </div>
         )}
+        <MessageThread role="seller" assignmentId={assignment.id} />
       </CardContent>
     </Card>
   );

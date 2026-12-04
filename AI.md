@@ -7,7 +7,7 @@ scratch. Read this file first, then `CLAUDE.md` (binding project rules), then
 summarizes). If anything here conflicts with `CLAUDE.md` or `docs/project-status.md`, those
 two win - this file is a snapshot/summary, they are the live source of truth.
 
-Last synchronized with project state: **2026-12-03, end of Phase 11 (notifications half done, `communications` half not built - see §6b/§4)**.
+Last synchronized with project state: **2026-12-04, end of Phase 11 (both halves done - see §6b/§4)**.
 
 ---
 
@@ -86,7 +86,7 @@ restrictions, and the Definition of Done. The rest of this file assumes you have
   `apps.core.uploads.validate_upload` (size/magic-bytes/extension check);
   `apps.core.malware_scan` (ClamAV/clamd, fail-closed).
 
-## 4. Phase-by-phase summary (Phase 0-10 done; Phase 11 notifications done, communications not built; Phase 12 next)
+## 4. Phase-by-phase summary (Phase 0-11 done; Phase 12 next)
 
 Full detail with exact file names, test counts and verification notes for every phase is in
 `docs/project-status.md` - this is a compressed index into it.
@@ -104,7 +104,7 @@ Full detail with exact file names, test counts and verification notes for every 
 | 8 | `orders` | Idempotent order confirmation from an approved quotation, inventory reservation/release, order state machine + history, cancellation, D-05 post-order organisation-name reveal |
 | 9 | `payments` | Razorpay payment (dev-stub in this environment), platform invoices (PDF), flat configurable GST and commission, manual seller payout tracking. Full detail in §6 below. |
 | 10 | `logistics` | `Shipment`/`DeliveryRecord` tracking; seller dispatches/fulfils their own order (dispatch → in_transit → delivered → completed, with delivery_failed → redispatch), customer confirms receipt, Super Admin monitors/overrides. Full detail in §6a below. |
-| **11** | `notifications` (done); `communications` (**not built**) | **Just finished, partially.** In-app + dev-only email notifications on 7 key status changes, shared bell across all portals (D-16 resolved). Admin-mediated messaging threads (`communications`) were **not built** - flagged as a scope gap, see §6b. |
+| **11** | `notifications`, `communications` | **Just finished.** In-app + dev-only email notifications on 7 key status changes, shared bell across all portals (D-16 resolved); admin-mediated messaging threads per requirement assignment, D-05-enforced via message `audience`. Full detail in §6b below. |
 | 12 | `reviews`/`complaints` | Verified reviews, complaints, dispute resolution (needs D-14: review eligibility) |
 | 13 | `analytics` | KPI dashboards (Recharts), reports/exports, granular admin roles/settings UI |
 | 14 | - | Full security/privacy/pen test, load/concurrency tests, backup restore drill |
@@ -256,8 +256,8 @@ Backend: new `apps/logistics` app, plus five new `Order.status` values.
 
 ## 6b. Phase 11 in detail (most recent work, most likely to need follow-up)
 
-Backend: new `apps/notifications` app. **`apps/communications` was not built** - see the
-gap note at the end of this section before assuming Phase 11 is fully done.
+Backend: new `apps/notifications` app, plus `apps/communications` (added in a same-day
+follow-up pass after the notifications half shipped - see the end of this section).
 
 - D-16 was resolved via explicit question to the client before any code was written:
   (1) email stays dev-only (console/Mailpit backend), built provider-agnostically (a
@@ -312,26 +312,65 @@ gap note at the end of this section before assuming Phase 11 is fully done.
   the full anonymous/own-notifications-only/cross-user-404/validation set),
   `frontend/tests/notifications.test.tsx` (4 tests - unread badge + list, mark-read,
   mark-all-read, empty state).
-- **Scope gap, flagged rather than silently dropped**: the `communications` app (admin-
-  mediated messaging threads between customer/seller/admin - FR-COM-01's "message
-  history, admin-mediated messaging" half; the ERD's `COMMUNICATION_THREAD`/`MESSAGE`
-  entities in `docs/database/erd.md`) was **not built**. D-16 settled the notification
-  *channel* decisions but never addressed the messaging-thread data model or, critically,
-  its D-05 enforcement - who is allowed to see which message, and how admin relays
-  between two parties that must never contact each other directly. That needs its own
-  design pass (likely its own AskUserQuestion-style check, since it is new scope, not
-  just an open decision) before being built. Don't assume it exists just because the
-  roadmap lists it under "Phase 11" - check `docs/project-status.md`'s Phase 11 detail
-  section for the current honest status.
+
+### Communications half (`apps/communications`, closes the FR-COM-01 gap)
+
+- `CommunicationThread` is one row **per `RequirementAssignment`** (`OneToOneField`) -
+  the earliest point a customer and seller are linked (Mode A and B alike), spanning RFQ
+  response through quotation and order. Created lazily (`get_or_create`) on first
+  message, not eagerly on assignment.
+- **D-05's "customer and seller never communicate directly" is enforced structurally, not
+  by a content filter** - this is the one thing to understand before touching this app.
+  `Message.audience` (`customer`/`seller`/`both`/`internal`) controls who besides Super
+  Admin may ever read a message. `services.post_customer_message()`/`post_seller_message()`
+  **always** set `audience` to the author's own side - it is never accepted as input from
+  that caller. The message reaches the other party only if Super Admin calls
+  `post_admin_message()` with an explicit `audience`. There is no automatic scanning of
+  message *content* for contact details (consistent with every other free-text field in
+  this codebase, e.g. `Shipment.carrier_name`) - the privacy guarantee is architectural
+  (who can query which rows), not textual.
+- Selectors mirror this exactly: `messages_visible_to_customer()`/`_seller()` filter on
+  `audience`; `messages_for_admin()` returns everything, `internal` notes included.
+- Endpoints (`backend/apps/communications/urls.py`): `GET/POST
+  communications/mine/assignments/{id}/messages/` (customer, own assignment only - checked
+  via `assignment.requirement.customer_organization`, 404 otherwise); `GET/POST
+  communications/seller/assignments/{id}/messages/` (seller, same rule via
+  `assignment.seller_profile`); `GET communications/admin/` (thread list/monitoring,
+  `message_count` per thread) + `GET/POST communications/admin/assignments/{id}/messages/`
+  (Super Admin - sees every message, the only caller who may choose an audience; posting
+  one is audited as `communication.message.relayed`).
+- `apps.quotations.serializers.CustomerQuotationSerializer` gained one new field,
+  `assignment_id` (a bare UUID) - needed so the customer's own `QuotationsPage` can
+  address its own thread. This is **not** a new D-05 exposure: an assignment ID identifies
+  nothing about the other party by itself (unlike an organisation name or contact detail).
+- Frontend: one reusable component, `frontend/src/components/MessageThread.tsx` (prop:
+  `role: 'customer' | 'seller' | 'admin'`, `assignmentId`) - a collapsible list + compose
+  box; the admin role additionally gets the audience `<select>`. Dropped into three
+  existing pages, no new routes: seller `CustomerRequestsPage` (assignment exists from the
+  moment it's created), customer `QuotationsPage` (needs `assignment_id`, so only once a
+  quotation exists for that seller), admin `QuotationReviewPage` (same).
+- **Known, deliberate scope limitation**: the customer can only reach a given seller's
+  thread once that seller has submitted a quotation - there is currently no
+  customer-facing "my assignments" list/endpoint, so there was nowhere else to hang the
+  UI without adding new scope. The seller and Super Admin can reach the thread from the
+  moment the assignment is created. If a future need arises for the customer to message a
+  seller before any quote exists, that is new scope (a customer-facing assignment view),
+  not a bug in what's here.
+- Tests: `backend/tests/test_communications.py` (13 tests - audience-based visibility for
+  each role, admin relay reaching the chosen audience, internal notes staying admin-only,
+  lazy thread creation, and the full anonymous/own-thread-only/cross-tenant-404/non-admin/
+  validation set), `frontend/tests/communications.test.tsx` (4 tests - seller post/view,
+  seller cannot see the customer's side, customer post/view, admin sees both sides and
+  relays to the seller).
 
 ## 7. Current test/quality state (verify this is still true before trusting it - re-run)
 
-As of the end of Phase 11's notifications work (2026-12-03):
+As of the end of Phase 11, both halves (2026-12-04):
 
-- Backend: `cd backend && pytest --cov` → **301 passed, 0 failed, 0 skipped**, coverage
-  **91.68%** (gate 85%). `ruff check . && ruff format --check .` clean.
+- Backend: `cd backend && pytest --cov` → **314 passed, 0 failed, 0 skipped**, coverage
+  **91.77%** (gate 85%). `ruff check . && ruff format --check .` clean.
   `python manage.py makemigrations --check --dry-run` clean.
-- Frontend: `cd frontend && npx vitest run` → **81 passed, 0 failed**. `npm run typecheck`,
+- Frontend: `cd frontend && npx vitest run` → **85 passed, 0 failed**. `npm run typecheck`,
   `npm run lint`, `npm run format:check` all clean. `npm run build` succeeds with
   route-level code-split chunks for every page.
 - Playwright e2e smoke: last run at Phase 5, 5/5 passed; not re-run since (no UI changes to
@@ -425,6 +464,5 @@ connection vars: `DB_HOST DB_PORT DB_USER DB_PASSWORD DB_NAME`. Razorpay vars
 7. **Only the current approved phase may be implemented** - if Phase 12 has not been
    explicitly approved by the client, don't start building `apps/reviews`/
    `apps/complaints` just because it's next on the roadmap. D-14 (review eligibility/
-   moderation) also needs to be settled before Phase 12 can really start. Separately,
-   Phase 11's `apps/communications` (admin-mediated messaging) still has not been built -
-   see §6b - and needs its own scoping pass, not just approval, before it is.
+   moderation) also needs to be settled before Phase 12 can really start. Phase 11 (both
+   `apps/notifications` and `apps/communications`) is now fully done - see §6b.

@@ -6,6 +6,7 @@ import {
   useShareQuotationMutation,
 } from '@/api/api';
 import { EmptyState } from '@/components/EmptyState';
+import { MessageThread } from '@/components/MessageThread';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -107,6 +108,7 @@ function QuotationRow({ quotation }: { quotation: AdminQuotation }) {
             <RequestRevisionAction quotationId={quotation.id} />
           </div>
         )}
+        <MessageThread role="admin" assignmentId={quotation.assignment} />
       </CardContent>
     </Card>
   );

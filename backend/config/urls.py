@@ -18,6 +18,7 @@ urlpatterns = [
     path("api/v1/payments/", include("apps.payments.urls")),
     path("api/v1/logistics/", include("apps.logistics.urls")),
     path("api/v1/notifications/", include("apps.notifications.urls")),
+    path("api/v1/communications/", include("apps.communications.urls")),
     path("metrics", metrics_view, name="metrics"),  # internal only; blocked at Nginx
 ]
 

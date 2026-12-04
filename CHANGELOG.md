@@ -4,7 +4,37 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
 
 ## [Unreleased]
 
-### Added - Phase 11 (Communication and notifications) - partial, see gap below
+### Added - Phase 11 (Communication and notifications), communications half
+- New `apps.communications` app closes the gap flagged below: admin-mediated
+  messaging threads, one `CommunicationThread` per `RequirementAssignment`
+  (created lazily on first message). D-05's "customer and seller never
+  communicate directly" is enforced structurally via `Message.audience`:
+  a customer/seller-authored message always gets its own side's audience,
+  forced server-side; it reaches the other party only if Super Admin
+  re-posts it with an explicit `audience` (`customer`/`seller`/`both`), or
+  keeps it `internal`. New endpoints: `GET/POST
+  communications/mine/assignments/{id}/messages/` (customer),
+  `GET/POST communications/seller/assignments/{id}/messages/` (seller),
+  `GET communications/admin/` + `GET/POST
+  communications/admin/assignments/{id}/messages/` (Super Admin - sees
+  every message, is the only caller who may choose an audience; relaying
+  is audited). Added `assignment_id` to `CustomerQuotationSerializer` (a
+  bare UUID, no new identity exposure) so the customer can address their
+  own thread.
+- Frontend: a reusable `MessageThread` component (list + compose, admin-only
+  audience selector) dropped into seller `CustomerRequestsPage`, customer
+  `QuotationsPage`, and admin `QuotationReviewPage` - no new pages/routes.
+  7 new RTK Query endpoints/hooks; new `Message`/`AdminMessage`/
+  `AdminThread`/`MessageAudience` types.
+- Known scope limitation: the customer can only reach a thread once that
+  seller's quotation exists; seller/admin can reach it from assignment
+  time. Deliberate, to avoid a new customer-facing assignment endpoint.
+- Backend: 314 tests pass (13 new for `apps.communications`), 91.77%
+  coverage (gate 85%), Ruff lint+format clean, no migration drift.
+  Frontend: 85 tests pass (4 new for `MessageThread`), TypeScript/
+  ESLint/Prettier clean, production build OK.
+
+### Added - Phase 11 (Communication and notifications), notifications half
 - D-16 resolved: (1) email - dev-only console/Mailpit backend, built
   provider-agnostically so a real provider plugs in later via settings
   only; (2) SMS/WhatsApp - deferred, stay behind the existing
@@ -29,11 +59,9 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
   portals' "Notifications" pending nav placeholders now that the feature
   lives in the header. 4 new RTK Query endpoints/hooks; new
   `Notification`/`NotificationType` types.
-- **Not built this phase** - flagged, not silently dropped: the
-  `communications` app (admin-mediated messaging threads, FR-COM-01's
-  "message history" half). D-16 settled the notification channel but not
-  the messaging-thread data model or its D-05 enforcement; needs its own
-  design pass. SMS/WhatsApp (FR-COM-02) remain deferred.
+- SMS/WhatsApp (FR-COM-02) remain deferred behind `FEATURE_WHATSAPP`. The
+  `communications` app (admin-mediated messaging) was built in a follow-up
+  pass the same day - see the entry above.
 - Backend: 301 tests pass (14 new for `apps.notifications`), 91.68%
   coverage (gate 85%), Ruff lint+format clean, no migration drift.
   Frontend: 81 tests pass (4 new for the notification bell), TypeScript/

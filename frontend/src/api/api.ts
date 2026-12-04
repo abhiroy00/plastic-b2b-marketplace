@@ -2,12 +2,14 @@ import { createApi } from '@reduxjs/toolkit/query/react';
 import type {
   AdminAssignment,
   AdminListing,
+  AdminMessage,
   AdminOrder,
   AdminPayment,
   AdminQuotation,
   AdminRequirement,
   AdminSellerProfile,
   AdminShipment,
+  AdminThread,
   AdminUser,
   ChangePasswordRequest,
   ConfirmOtpRequest,
@@ -24,6 +26,7 @@ import type {
   MaterialAttribute,
   MaterialCategory,
   MaterialGrade,
+  Message,
   Notification,
   Organization,
   OrganizationProfile,
@@ -84,6 +87,9 @@ export const api = createApi({
     'SellerShipments',
     'AdminShipments',
     'MyNotifications',
+    'MyMessages',
+    'SellerMessages',
+    'AdminMessages',
   ],
   endpoints: (build) => ({
     getMe: build.query<User, void>({
@@ -662,6 +668,51 @@ export const api = createApi({
       query: () => ({ url: '/notifications/mine/read-all/', method: 'POST' }),
       invalidatesTags: ['MyNotifications'],
     }),
+
+    // Phase 11 (communications half): admin-mediated messaging threads
+    getMyMessages: build.query<Message[], string>({
+      query: (assignmentId) => `/communications/mine/assignments/${assignmentId}/messages/`,
+      providesTags: ['MyMessages'],
+    }),
+    postMyMessage: build.mutation<Message, { assignmentId: string; body: string }>({
+      query: ({ assignmentId, body }) => ({
+        url: `/communications/mine/assignments/${assignmentId}/messages/`,
+        method: 'POST',
+        body: { body },
+      }),
+      invalidatesTags: ['MyMessages'],
+    }),
+    getSellerMessages: build.query<Message[], string>({
+      query: (assignmentId) => `/communications/seller/assignments/${assignmentId}/messages/`,
+      providesTags: ['SellerMessages'],
+    }),
+    postSellerMessage: build.mutation<Message, { assignmentId: string; body: string }>({
+      query: ({ assignmentId, body }) => ({
+        url: `/communications/seller/assignments/${assignmentId}/messages/`,
+        method: 'POST',
+        body: { body },
+      }),
+      invalidatesTags: ['SellerMessages'],
+    }),
+    getAdminThreads: build.query<Paginated<AdminThread>, void>({
+      query: () => '/communications/admin/',
+      providesTags: ['AdminMessages'],
+    }),
+    getAdminMessages: build.query<AdminMessage[], string>({
+      query: (assignmentId) => `/communications/admin/assignments/${assignmentId}/messages/`,
+      providesTags: ['AdminMessages'],
+    }),
+    postAdminMessage: build.mutation<
+      AdminMessage,
+      { assignmentId: string; body: string; audience: 'customer' | 'seller' | 'both' | 'internal' }
+    >({
+      query: ({ assignmentId, ...body }) => ({
+        url: `/communications/admin/assignments/${assignmentId}/messages/`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['AdminMessages'],
+    }),
   }),
 });
 
@@ -758,4 +809,11 @@ export const {
   useGetMyUnreadNotificationCountQuery,
   useMarkNotificationReadMutation,
   useMarkAllNotificationsReadMutation,
+  useGetMyMessagesQuery,
+  usePostMyMessageMutation,
+  useGetSellerMessagesQuery,
+  usePostSellerMessageMutation,
+  useGetAdminThreadsQuery,
+  useGetAdminMessagesQuery,
+  usePostAdminMessageMutation,
 } = api;

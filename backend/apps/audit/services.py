@@ -68,6 +68,7 @@ class AuditAction:
     SHIPMENT_DELIVERY_FAILED = "shipment.delivery_failed"
     SHIPMENT_REDISPATCHED = "shipment.redispatched"
     ORDER_COMPLETED = "order.completed"
+    MESSAGE_RELAYED = "communication.message.relayed"
 
 
 def client_ip(request) -> str | None:
