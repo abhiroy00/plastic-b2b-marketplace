@@ -680,13 +680,22 @@ than trusting this snapshot.
    **But GitHub Actions CI runs real Docker on a Ubuntu runner on every push, and has
    been doing so since at least Phase 10** (`gh run list` shows it) - its "Infrastructure"
    job already executes Compose config validation, both image builds, the Nginx config
-   test, and the non-root container check, and **those have been passing**. Its Trivy
-   backend-image scan was the one consistently-failing step (6 HIGH CVEs - unpatched
-   Debian OS packages plus `setuptools`/`urllib3`/`msgpack` vendored inside the base
-   image's old `pip`) - fixed this pass in `backend/Dockerfile` (`apt-get upgrade` +
-   `pip install --upgrade pip setuptools`), not yet re-confirmed by a new CI run. Gitleaks
-   and the Shell/CloudFormation lint steps have never run, because the workflow
-   short-circuits the job once Trivy fails first.
+   test, and the non-root container check, and **those pass**. The backend image's Trivy
+   scan was fixed and reconfirmed green by a real CI run (`apt-get upgrade`, `pip
+   install --upgrade pip setuptools`, and removing a stale pip build-manifest file that
+   was causing a Trivy false positive - see `backend/Dockerfile`). Gitleaks now runs and
+   passes too, for the first time, since the job reaches it once the backend step is
+   green. The edge (nginx) image's Trivy scan has one remaining, **real, confirmed,
+   currently-unfixable-from-this-Dockerfile** finding: nginx 1.28.3 CRITICAL/HIGH CVEs
+   that nginx.org's own apk package repository (the official image installs nginx from
+   there, not Alpine's distro repo - confirmed against `nginxinc/docker-nginx`'s own
+   Dockerfile) has not yet published a patched build for in this branch, verified
+   directly against their live package index. See
+   `docs/security/security-checklist.md` for the full writeup and the two real options
+   (wait for upstream, or a deliberate base-image/release-line change) - not something to
+   silently work around further. The Trivy repository/IaC scan and the Shell/
+   CloudFormation lint step still haven't run, because the job stops at this one
+   remaining failing step.
 4. **ClamAV is not installed locally** - every file upload in local testing is honestly
    marked `scan_status: "skipped_dev"`, never `"clean"`. The scanning code is fail-closed
    and production refuses to start with scanning disabled, but genuine virus-scanning has

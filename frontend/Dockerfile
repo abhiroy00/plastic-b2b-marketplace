@@ -12,17 +12,15 @@ RUN npm run build
 FROM nginx:1.28-alpine AS runtime
 # Pull in Alpine security patches released after this base image tag was built (openssl,
 # curl, libxml2, busybox, zlib, etc. - the Trivy CI scan catches these) - the base image
-# tag is not repinned often enough to carry them automatically.
+# tag is not repinned often enough to carry them automatically. This fixes every CVE the
+# CI Trivy scan finds here EXCEPT nginx itself: nginx is installed by the upstream
+# Dockerfile from nginx.org's own apk package repository, not Alpine's, and as of this
+# commit nginx.org's own repo for this image's branch still serves only 1.28.3-r1 (no
+# patched r8+ build exists there yet - confirmed directly against their live APKINDEX,
+# not a local misconfiguration). See docs/security/security-checklist.md for the
+# tracked, honest status of this one remaining finding; it needs an upstream nginx.org
+# release or a deliberate base-image decision, not another Dockerfile change.
 RUN apk update && apk upgrade --no-cache
-# nginx itself is installed by the upstream Dockerfile from nginx.org's own apk package
-# repository (not Alpine's distro repo - confirmed against nginxinc/docker-nginx's
-# Dockerfile source), via a one-off "-X <url>" repo that is never added to
-# /etc/apk/repositories. A plain "apk upgrade"/"apk add --upgrade nginx" therefore looks
-# in the wrong repo and silently does nothing. Re-point at the same nginx.org repo,
-# matching this image's own Alpine branch, the same way upstream does.
-RUN apk add --no-cache --upgrade \
-    -X "https://nginx.org/packages/alpine/v$(cut -d. -f1,2 /etc/alpine-release)/main" \
-    nginx
 # Remove the default site; our templates are rendered by the stock envsubst entrypoint.
 RUN rm -f /etc/nginx/conf.d/default.conf
 COPY infrastructure/nginx/nginx.conf /etc/nginx/nginx.conf

@@ -15,9 +15,17 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
   stage and `pip install --upgrade pip setuptools` before the hash-pinned requirements
   install in the builder stage (neither package is in the hash-pinned lock, so this
   cannot conflict with `--require-hashes`).
-- Gitleaks and the Shell/CloudFormation lint CI steps have never actually run, because
-  the workflow short-circuits once Trivy fails earlier in the same job - they run for the
-  first time once this fix is confirmed by a new CI run.
+- Confirmed via a real CI run: the backend image's Trivy scan now passes, and this let
+  Gitleaks secret scanning run for the first time (and pass).
+- The edge (nginx) image's Trivy scan has one remaining, real, confirmed finding that is
+  NOT fixable from this Dockerfile: nginx 1.28.3 CRITICAL/HIGH CVEs that nginx.org's own
+  apk package repository (the official image installs nginx from there, not Alpine's
+  distro repo) has not yet published a patched build for in this branch - verified
+  directly against nginx.org's live package index. See
+  docs/security/security-checklist.md for the full writeup; it needs an upstream release
+  or a deliberate base-image/release-line decision, not another local workaround. The
+  Trivy repository/IaC scan and the Shell/CloudFormation lint CI step still haven't run,
+  because the job stops at this still-failing step.
 
 ### Added - Phase 15 (Production deployment and UAT) - prep-only, no AWS calls
 - Scope resolved via `AskUserQuestion`: D-17/D-19/D-20/D-21 are still open and
