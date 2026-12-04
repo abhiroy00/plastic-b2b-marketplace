@@ -30,6 +30,13 @@ RUN apt-get update \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 
+# This stage's own base image ships a system-wide pip (outside /opt/venv, which is only
+# COPY'd in below) bundling old setuptools/urllib3/msgpack - Trivy scans the whole image
+# filesystem, so it flags these even though the app never uses them. Upgrading the
+# *system* pip here (absolute path, since PATH is already pointed at the not-yet-copied
+# venv) removes the CVE at the source instead of ignoring the finding.
+RUN /usr/local/bin/python3 -m pip install --upgrade pip setuptools
+
 # Non-root user with a fixed UID so volume ownership is predictable on the host.
 RUN groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --home-dir /app --shell /usr/sbin/nologin app \
