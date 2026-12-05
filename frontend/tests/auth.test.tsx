@@ -109,7 +109,7 @@ describe('session handling', () => {
       'GET /organizations/': emptyOrgs,
     });
     renderApp('/customer');
-    expect(await screen.findByRole('heading', { name: 'Customer Portal' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /^Welcome back/ })).toBeInTheDocument();
     expect(calls.filter((c) => c.url.endsWith('/auth/refresh/'))).toHaveLength(1);
   });
 
@@ -148,7 +148,7 @@ describe('session handling', () => {
       'GET /organizations/': emptyOrgs,
     });
     renderApp('/customer');
-    await screen.findByRole('heading', { name: 'Customer Portal' });
+    await screen.findByRole('heading', { name: /^Welcome back/ });
     /* eslint-disable no-restricted-properties -- asserting that nothing is stored */
     expect(window.localStorage.length).toBe(0);
     expect(window.sessionStorage.length).toBe(0);

@@ -1,3 +1,7 @@
+"""Synthetic test data only. Phase 1: login/logout auditing and append-only
+immutability. Phase 13 FR-ADM-02: read-only admin view of the same AuditLog,
+filterable by action and target type."""
+
 import pytest
 
 from apps.audit.models import AuditLog, ImmutableError
@@ -6,6 +10,8 @@ from apps.audit.services import AuditAction, hash_identifier, record_audit
 from .factories import TEST_PASSWORD
 
 pytestmark = pytest.mark.django_db
+
+ADMIN_URL = "/api/v1/audit/admin/"
 
 
 def test_successful_login_is_audited(client, customer, do_login):
@@ -46,3 +52,46 @@ def test_audit_entries_are_append_only():
     with pytest.raises(ImmutableError):
         AuditLog.objects.all().delete()
     assert AuditLog.objects.get(pk=entry.pk).action == "test.action"
+
+
+# --- Phase 13: admin-facing read endpoint ------------------------------------
+
+
+def test_anonymous_cannot_access_audit_log(client):
+    assert client.get(ADMIN_URL).status_code == 401
+
+
+def test_non_admin_cannot_access_audit_log(client, do_login, customer_with_org):
+    user, _org = customer_with_org
+    do_login(client, user)
+    assert client.get(ADMIN_URL).status_code == 403
+
+
+def test_admin_lists_and_filters_audit_log(client, do_login, admin_user, customer_with_org):
+    user, _org = customer_with_org
+    record_audit(AuditAction.LOGIN_SUCCESS, actor=user, target_type="user", target_id=str(user.id))
+    record_audit(AuditAction.LOGOUT, actor=user, target_type="user", target_id=str(user.id))
+
+    do_login(client, admin_user)
+    r = client.get(ADMIN_URL)
+    assert r.status_code == 200
+    assert r.json()["count"] >= 2
+
+    r = client.get(ADMIN_URL, {"action": AuditAction.LOGIN_SUCCESS})
+    assert r.status_code == 200
+    assert all(row["action"] == AuditAction.LOGIN_SUCCESS for row in r.json()["results"])
+
+
+def test_admin_audit_log_entry_exposes_no_raw_user_fields(
+    client, do_login, admin_user, customer_with_org
+):
+    """D-05: only ``actor_public_id`` (survives deletion), never a raw user id/email."""
+    user, _org = customer_with_org
+    record_audit(AuditAction.LOGIN_SUCCESS, actor=user, target_type="user", target_id=str(user.id))
+
+    do_login(client, admin_user)
+    r = client.get(ADMIN_URL)
+    row = r.json()["results"][0]
+    assert "actor_public_id" in row
+    assert "actor" not in row
+    assert "email" not in row

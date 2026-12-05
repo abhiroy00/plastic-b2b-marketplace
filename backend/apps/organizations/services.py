@@ -3,7 +3,13 @@ from django.db import transaction
 
 from apps.accounts.models import Role
 
-from .models import MembershipRole, Organization, OrganizationMembership, OrganizationType
+from .models import (
+    MembershipRole,
+    Organization,
+    OrganizationMembership,
+    OrganizationProfile,
+    OrganizationType,
+)
 
 _ROLE_TO_ORG_TYPE = {
     Role.CUSTOMER: OrganizationType.CUSTOMER,
@@ -26,3 +32,11 @@ def add_member(
         user=user, organization=organization, defaults={"role": role}
     )
     return membership
+
+
+@transaction.atomic
+def upsert_profile(organization: Organization, data: dict) -> OrganizationProfile:
+    profile, _ = OrganizationProfile.objects.update_or_create(
+        organization=organization, defaults=data
+    )
+    return profile

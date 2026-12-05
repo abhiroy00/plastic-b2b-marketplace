@@ -118,3 +118,70 @@ def test_add_member_is_idempotent():
     first = add_member(org, user, MembershipRole.OWNER)
     second = add_member(org, user, MembershipRole.MEMBER)
     assert first.pk == second.pk and second.role == MembershipRole.OWNER
+
+
+# --- Business profile (Phase 2) -------------------------------------------------
+
+
+@pytest.fixture
+def owned_org():
+    owner = CustomerFactory()
+    org = OrganizationFactory()
+    add_member(org, owner, MembershipRole.OWNER)
+    return owner, org
+
+
+def test_profile_defaults_are_blank_before_any_update(client, do_login, owned_org):
+    owner, org = owned_org
+    do_login(client, owner)
+    r = client.get(f"{URL}{org.id}/profile/")
+    assert r.status_code == 200
+    assert r.json()["gst_number"] == ""
+
+
+def test_owner_can_set_business_profile(client, do_login, csrf, owned_org):
+    owner, org = owned_org
+    do_login(client, owner)
+    payload = {
+        "gst_number": "27ABCDE1234F1Z5",
+        "contact_phone": "+91 90000 00000",
+        "registered_address_line1": "1 Industrial Area",
+        "registered_city": "Pune",
+        "registered_state": "Maharashtra",
+        "registered_postal_code": "411001",
+    }
+    r = client.put(f"{URL}{org.id}/profile/", payload, format="json", **csrf(client))
+    assert r.status_code == 200
+    assert r.json()["gst_number"] == "27ABCDE1234F1Z5"
+    assert r.json()["registered_city"] == "Pune"
+
+
+def test_member_cannot_edit_business_profile_only_owner_can(client, do_login, csrf):
+    org = OrganizationFactory()
+    member = CustomerFactory()
+    add_member(org, member, MembershipRole.MEMBER)
+    do_login(client, member)
+    r = client.put(f"{URL}{org.id}/profile/", {"gst_number": "X"}, format="json", **csrf(client))
+    assert r.status_code == 403
+
+
+def test_non_member_gets_404_on_profile_not_403(client, do_login, owned_org):
+    _, org = owned_org
+    do_login(client, CustomerFactory())
+    assert client.get(f"{URL}{org.id}/profile/").status_code == 404
+
+
+def test_super_admin_can_view_and_edit_any_profile(client, do_login, csrf, owned_org):
+    _, org = owned_org
+    do_login(client, AdminFactory())
+    assert client.get(f"{URL}{org.id}/profile/").status_code == 200
+    r = client.put(f"{URL}{org.id}/profile/", {"gst_number": "Y"}, format="json", **csrf(client))
+    assert r.status_code == 200
+    assert r.json()["gst_number"] == "Y"
+
+
+def test_profile_update_requires_csrf(client, do_login, owned_org):
+    owner, org = owned_org
+    do_login(client, owner)
+    r = client.put(f"{URL}{org.id}/profile/", {"gst_number": "Z"}, format="json")
+    assert r.status_code == 403

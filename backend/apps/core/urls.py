@@ -12,4 +12,14 @@ urlpatterns = [
     path("portals/customer/", views.CustomerPortalAccessView.as_view(), name="portal-customer"),
     path("portals/seller/", views.SellerPortalAccessView.as_view(), name="portal-seller"),
     path("portals/admin/", views.AdminPortalAccessView.as_view(), name="portal-admin"),
+    path(
+        "admin/settings/",
+        views.AdminPlatformSettingsListView.as_view(),
+        name="core-admin-settings-list",
+    ),
+    path(
+        "admin/settings/<str:key>/",
+        views.AdminPlatformSettingUpsertView.as_view(),
+        name="core-admin-settings-upsert",
+    ),
 ]

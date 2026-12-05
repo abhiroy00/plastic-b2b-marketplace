@@ -38,11 +38,12 @@ def test_cookie_authenticated_unsafe_requests_require_csrf(auth_client, csrf):
 
 
 def test_role_is_not_user_controllable_via_api(auth_client, customer, csrf):
-    # No endpoint exposes role mutation in Phase 1; /auth/me/ is read-only.
+    # /auth/me/ allows updating full_name (Phase 2 account management) but the
+    # serializer never exposes role, so it cannot be smuggled in even via PATCH.
     r = auth_client.patch(
         "/api/v1/auth/me/", {"role": "super_admin"}, format="json", **csrf(auth_client)
     )
-    assert r.status_code == 405
+    assert r.status_code == 200
     customer.refresh_from_db()
     assert customer.role == "customer"
 

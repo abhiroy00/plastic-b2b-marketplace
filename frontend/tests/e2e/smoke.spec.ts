@@ -41,8 +41,8 @@ test('login form validates input', async ({ page }) => {
 test('customer sees the customer shell and is denied the admin portal', async ({ page }) => {
   await mockSession(page, user('customer', 'customer'));
   await page.goto('/customer');
-  await expect(page.getByRole('heading', { name: 'Customer Portal' })).toBeVisible();
-  await expect(page.getByText('No organisations yet')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Welcome back/ })).toBeVisible();
+  await expect(page.getByLabel('Customer Portal navigation')).toBeVisible();
   await page.goto('/admin');
   await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
 });
@@ -59,4 +59,57 @@ test('mobile layout exposes a navigation drawer', async ({ page }) => {
   await page.goto('/seller');
   await page.getByRole('button', { name: 'Open menu' }).click();
   await expect(page.getByLabel('Seller Portal navigation')).toBeInViewport();
+});
+
+// --- Phase 14: additional cross-portal RBAC smoke coverage -------------------
+
+test('seller is denied the admin portal and the customer portal', async ({ page }) => {
+  await mockSession(page, user('seller', 'seller'));
+  await page.goto('/admin');
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+  await page.goto('/customer');
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+});
+
+test('admin reaches the admin shell and its analytics page', async ({ page }) => {
+  await mockSession(page, user('super_admin', 'admin'));
+  await page.route(/\/api\/v1\/analytics\/admin\/kpis\//, (route) =>
+    route.fulfill({
+      json: {
+        total_orders: 0,
+        total_revenue: '0.00',
+        orders_by_status: {},
+        monthly_revenue: [],
+        active_sellers_count: 0,
+        pending_rfqs_count: 0,
+      },
+    }),
+  );
+  await page.goto('/admin');
+  await expect(page.getByRole('heading', { name: 'Marketplace overview' })).toBeVisible();
+  await page.goto('/admin/analytics');
+  await expect(page.getByText(/total orders/i)).toBeVisible();
+});
+
+test('anonymous visitors can browse the public storefront', async ({ page }) => {
+  await mockSession(page, null);
+  const empty = { count: 0, next: null, previous: null, results: [] };
+  await page.route(/\/api\/v1\/auth\/refresh\//, (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: 'invalid_refresh', message: 'x', details: null } },
+    }),
+  );
+  await page.route(/\/api\/v1\/storefront\/categories\//, (route) =>
+    route.fulfill({ json: empty }),
+  );
+  await page.route(/\/api\/v1\/storefront\/grades\//, (route) => route.fulfill({ json: empty }));
+  await page.route(/\/api\/v1\/storefront\/sellers\/top\//, (route) => route.fulfill({ json: [] }));
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: /buy plastic raw material/i })).toBeVisible();
+  await page.getByRole('banner').getByRole('link', { name: 'Post Requirement' }).click();
+  await expect(
+    page.getByRole('heading', { name: /sign in as a buyer to post a requirement/i }),
+  ).toBeVisible();
 });

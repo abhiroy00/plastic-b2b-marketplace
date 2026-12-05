@@ -1,0 +1,102 @@
+from django.urls import path
+
+from .views import (
+    AdminCompleteOrderView,
+    AdminDispatchOrderView,
+    AdminMarkDeliveredView,
+    AdminMarkDeliveryFailedView,
+    AdminMarkInTransitView,
+    AdminRedispatchOrderView,
+    AdminShipmentListView,
+    AdminShipmentOrderListView,
+    CustomerConfirmReceiptView,
+    CustomerShipmentListView,
+    SellerDispatchOrderView,
+    SellerMarkDeliveredView,
+    SellerMarkDeliveryFailedView,
+    SellerMarkInTransitView,
+    SellerRedispatchOrderView,
+    SellerShipmentListView,
+)
+
+urlpatterns = [
+    # Customer: read-only tracking + confirm receipt (own orders only)
+    path(
+        "mine/orders/<uuid:pk>/shipments/",
+        CustomerShipmentListView.as_view(),
+        name="logistics-mine-shipments",
+    ),
+    path(
+        "mine/orders/<uuid:pk>/confirm-receipt/",
+        CustomerConfirmReceiptView.as_view(),
+        name="logistics-mine-confirm-receipt",
+    ),
+    # Seller: dispatch and fulfil their own orders
+    path(
+        "seller/orders/<uuid:pk>/shipments/",
+        SellerShipmentListView.as_view(),
+        name="logistics-seller-shipments",
+    ),
+    path(
+        "seller/orders/<uuid:pk>/dispatch/",
+        SellerDispatchOrderView.as_view(),
+        name="logistics-seller-dispatch",
+    ),
+    path(
+        "seller/orders/<uuid:pk>/mark-in-transit/",
+        SellerMarkInTransitView.as_view(),
+        name="logistics-seller-in-transit",
+    ),
+    path(
+        "seller/orders/<uuid:pk>/mark-delivered/",
+        SellerMarkDeliveredView.as_view(),
+        name="logistics-seller-delivered",
+    ),
+    path(
+        "seller/orders/<uuid:pk>/mark-delivery-failed/",
+        SellerMarkDeliveryFailedView.as_view(),
+        name="logistics-seller-delivery-failed",
+    ),
+    path(
+        "seller/orders/<uuid:pk>/redispatch/",
+        SellerRedispatchOrderView.as_view(),
+        name="logistics-seller-redispatch",
+    ),
+    # Super Admin: monitoring + override of every transition, any order
+    path("admin/", AdminShipmentListView.as_view(), name="logistics-admin-list"),
+    path(
+        "admin/orders/<uuid:pk>/shipments/",
+        AdminShipmentOrderListView.as_view(),
+        name="logistics-admin-shipments",
+    ),
+    path(
+        "admin/orders/<uuid:pk>/dispatch/",
+        AdminDispatchOrderView.as_view(),
+        name="logistics-admin-dispatch",
+    ),
+    path(
+        "admin/orders/<uuid:pk>/mark-in-transit/",
+        AdminMarkInTransitView.as_view(),
+        name="logistics-admin-in-transit",
+    ),
+    path(
+        "admin/orders/<uuid:pk>/mark-delivered/",
+        AdminMarkDeliveredView.as_view(),
+        name="logistics-admin-delivered",
+    ),
+    path(
+        "admin/orders/<uuid:pk>/mark-delivery-failed/",
+        AdminMarkDeliveryFailedView.as_view(),
+        name="logistics-admin-delivery-failed",
+    ),
+    path(
+        "admin/orders/<uuid:pk>/redispatch/",
+        AdminRedispatchOrderView.as_view(),
+        name="logistics-admin-redispatch",
+    ),
+    path(
+        "admin/orders/<uuid:pk>/complete/",
+        AdminCompleteOrderView.as_view(),
+        name="logistics-admin-complete",
+    ),
+]

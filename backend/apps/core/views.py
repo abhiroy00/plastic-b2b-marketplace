@@ -10,7 +10,11 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.audit.services import AuditAction, record_audit
+
+from .models import PlatformSetting
 from .permissions import IsCustomer, IsSeller, IsSuperAdmin
+from .serializers import PlatformSettingSerializer, UpsertPlatformSettingSerializer
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +106,46 @@ class SellerPortalAccessView(_PortalAccessView):
 class AdminPortalAccessView(_PortalAccessView):
     permission_classes = [IsSuperAdmin]
     portal = "admin"
+
+
+class AdminPlatformSettingsListView(APIView):
+    """FR-ADM-03: every generic platform setting (GST/commission have their
+    own typed endpoint in ``apps.payments`` - see D-02/D-04)."""
+
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(responses={200: PlatformSettingSerializer(many=True)})
+    def get(self, request):
+        settings_qs = PlatformSetting.objects.order_by("key")
+        return Response(PlatformSettingSerializer(settings_qs, many=True).data)
+
+
+class AdminPlatformSettingUpsertView(APIView):
+    """Creates or updates one platform setting by key. Never store secrets
+    here (the model's own docstring) - this is for business-configurable
+    values, not credentials."""
+
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(
+        request=UpsertPlatformSettingSerializer, responses={200: PlatformSettingSerializer}
+    )
+    def put(self, request, key):
+        serializer = UpsertPlatformSettingSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        setting, _ = PlatformSetting.objects.update_or_create(
+            key=key, defaults=serializer.validated_data
+        )
+        cache.delete(f"platform_setting:{key}")
+        record_audit(
+            AuditAction.PLATFORM_SETTINGS_UPDATED,
+            actor=request.user,
+            target_type="platform_setting",
+            target_id=key,
+            metadata={"value": serializer.validated_data["value"]},
+            request=request,
+        )
+        return Response(PlatformSettingSerializer(setting).data)
 
 
 def metrics_view(request) -> HttpResponse:

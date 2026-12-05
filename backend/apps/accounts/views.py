@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.middleware.csrf import get_token
 from drf_spectacular.utils import extend_schema
-from rest_framework import status
+from rest_framework import generics, status
 from rest_framework.exceptions import APIException
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -12,16 +12,35 @@ from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.audit.services import AuditAction, hash_identifier, record_audit
+from apps.core.permissions import IsSuperAdmin
 
 from .authentication import enforce_csrf
-from .serializers import CsrfSerializer, LoginSerializer, UserSerializer
+from .models import Role, User
+from .serializers import (
+    AdminUserSerializer,
+    ChangePasswordSerializer,
+    ConfirmOTPSerializer,
+    CsrfSerializer,
+    LoginSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
+    RegisterSerializer,
+    UpdateMeSerializer,
+    UserSerializer,
+)
 from .services import (
     authenticate_credentials,
+    change_password,
     clear_auth_cookies,
     clear_failed_logins,
+    confirm_email_verification,
+    confirm_password_reset,
     is_locked_out,
     issue_tokens,
+    register_account,
     register_failed_login,
+    send_email_verification_otp,
+    send_password_reset_otp,
     set_auth_cookies,
 )
 
@@ -162,3 +181,157 @@ class MeView(APIView):
     @extend_schema(responses={200: UserSerializer})
     def get(self, request):
         return Response(UserSerializer(request.user).data)
+
+    @extend_schema(request=UpdateMeSerializer, responses={200: UserSerializer})
+    def patch(self, request):
+        serializer = UpdateMeSerializer(request.user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        record_audit(
+            AuditAction.PROFILE_UPDATED,
+            actor=request.user,
+            target_type="user",
+            target_id=str(request.user.id),
+            request=request,
+        )
+        return Response(UserSerializer(request.user).data)
+
+
+class RegisterView(APIView):
+    """Customer/seller self-registration. Creates the account, its organisation,
+    signs the caller in immediately, and sends an email verification code."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "register"
+
+    @extend_schema(request=RegisterSerializer, responses={201: UserSerializer}, auth=[])
+    def post(self, request):
+        enforce_csrf(request)
+        serializer = RegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = register_account(**serializer.validated_data)
+        send_email_verification_otp(user)
+        access, refresh = issue_tokens(user)
+        response = Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
+        set_auth_cookies(response, access, refresh)
+        record_audit(
+            AuditAction.REGISTER,
+            actor=user,
+            target_type="user",
+            target_id=str(user.id),
+            request=request,
+        )
+        return response
+
+
+class RequestEmailVerificationView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "otp"
+
+    @extend_schema(request=None, responses={200: CsrfSerializer})
+    def post(self, request):
+        if request.user.email_verified_at is not None:
+            return Response({"detail": "Email already verified."})
+        send_email_verification_otp(request.user)
+        record_audit(AuditAction.EMAIL_VERIFICATION_REQUESTED, actor=request.user, request=request)
+        return Response({"detail": "Verification code sent."})
+
+
+class InvalidOtp(APIException):
+    status_code = status.HTTP_400_BAD_REQUEST
+    default_detail = "Invalid or expired code."
+    default_code = "invalid_otp"
+    error_code = "invalid_otp"
+
+
+class ConfirmEmailVerificationView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "otp"
+
+    @extend_schema(request=ConfirmOTPSerializer, responses={200: UserSerializer})
+    def post(self, request):
+        serializer = ConfirmOTPSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if not confirm_email_verification(request.user, serializer.validated_data["code"]):
+            raise InvalidOtp()
+        record_audit(AuditAction.EMAIL_VERIFIED, actor=request.user, request=request)
+        return Response(UserSerializer(request.user).data)
+
+
+class PasswordResetRequestView(APIView):
+    """Always returns 200 with the same message, whether or not the email exists."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "otp"
+    _GENERIC_RESPONSE = "If an account exists for this email, a reset code has been sent."
+
+    @extend_schema(request=PasswordResetRequestSerializer, responses={200: CsrfSerializer}, auth=[])
+    def post(self, request):
+        enforce_csrf(request)
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        send_password_reset_otp(serializer.validated_data["email"])
+        record_audit(
+            AuditAction.PASSWORD_RESET_REQUESTED,
+            metadata={"identifier": hash_identifier(serializer.validated_data["email"])},
+            request=request,
+        )
+        return Response({"detail": self._GENERIC_RESPONSE})
+
+
+class PasswordResetConfirmView(APIView):
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "otp"
+
+    @extend_schema(request=PasswordResetConfirmSerializer, responses={200: CsrfSerializer}, auth=[])
+    def post(self, request):
+        enforce_csrf(request)
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        if not confirm_password_reset(data["email"], data["code"], data["new_password"]):
+            raise InvalidOtp()
+        record_audit(
+            AuditAction.PASSWORD_RESET_COMPLETED,
+            metadata={"identifier": hash_identifier(data["email"])},
+            request=request,
+        )
+        return Response({"detail": "Password reset. You can now sign in."})
+
+
+class ChangePasswordView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "otp"
+
+    @extend_schema(request=ChangePasswordSerializer, responses={200: CsrfSerializer})
+    def post(self, request):
+        serializer = ChangePasswordSerializer(data=request.data, context={"user": request.user})
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        if not change_password(request.user, data["current_password"], data["new_password"]):
+            exc = APIException("Current password is incorrect.")
+            exc.status_code = status.HTTP_400_BAD_REQUEST
+            exc.error_code = "invalid_current_password"
+            raise exc
+        record_audit(AuditAction.PASSWORD_CHANGED, actor=request.user, request=request)
+        return Response({"detail": "Password changed."})
+
+
+class AdminUserListView(generics.ListAPIView):
+    """Super Admin read-only directory of customer/seller accounts (Phase 2)."""
+
+    permission_classes = [IsSuperAdmin]
+    serializer_class = AdminUserSerializer
+    filterset_fields = ["role", "is_active"]
+    ordering_fields = ["created_at", "email"]
+    ordering = ["-created_at"]
+    queryset = User.objects.filter(role__in=[Role.CUSTOMER, Role.SELLER])
