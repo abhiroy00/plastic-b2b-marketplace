@@ -4,6 +4,26 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
 
 ## [Unreleased]
 
+### Added - PolyNexus marketplace UI (2026-12-05, branch `feature/polynexus-marketplace-ui`)
+- Public storefront API `apps/storefront` (`/api/v1/storefront/...`): categories, category
+  facets, grade search with filters/sorting, grade detail, compare-sellers offers, verified
+  reviews, rating summary, top sellers. Read-only, unauthenticated, rate-limited
+  (`THROTTLE_STOREFRONT`), explicit allow-list serializers - seller public ID only (D-13 revised).
+- Booking Mode B from the storefront: `listing` (offer ID) accepted on requirement submit, so no
+  seller UUID is ever exposed publicly.
+- Dev-only `seed_demo_marketplace` command: synthetic categories, grades, sellers, listings and
+  full RFQ -> quotation -> order -> review workflows through the real services.
+- Frontend rebrand to **PolyNexus** following the client wireframe: Poppins, blue/orange buyer
+  theme, teal Seller Central, purple Super Admin (`data-portal` theming); public Home, catalog
+  with facet filters, grade detail with compare-sellers table and ratings, Post Requirement
+  (Mode A / Mode B); role-tab login; new Buyer, Seller and Admin dashboards wired to real APIs.
+- Tests: 26 backend storefront tests; frontend storefront/login-tab/quantity tests; routing tests
+  updated for the storefront at `/` and the new dashboards.
+
+### Changed
+- `/` is now the public storefront (was a redirect to login/portal). The Phase-1 placeholder
+  portal dashboard is replaced by role dashboards.
+
 ### Fixed - CI/Docker blocker (discovered and fixed 2026-12-04)
 - Discovered `gh` is now installed and authenticated, and that GitHub Actions CI has
   actually been running (and mostly passing) on every push since at least Phase 10 -
