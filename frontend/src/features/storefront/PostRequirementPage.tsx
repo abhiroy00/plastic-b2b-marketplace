@@ -19,7 +19,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { quantity, rupees } from '@/lib/format';
 import { toKg } from '@/lib/quantity';
 import { cn } from '@/lib/utils';
-import type { PublicOffer, Requirement, User } from '@/types/api';
+import type { PublicGrade, PublicOffer, Requirement, User } from '@/types/api';
 import { getErrorMessage } from '@/utils/errors';
 import { RatingPill, SellerAvatar, StockBadge } from './parts';
 
@@ -98,13 +98,22 @@ function Gate(props: { icon: typeof Lock; title: string; text: string; children:
 }
 
 function RequirementForm({ user }: { user: User }) {
+  const [params] = useSearchParams();
+  const gradeId = params.get('grade') ?? '';
+  const preGrade = useGetStoreGradeQuery(gradeId, { skip: !gradeId });
+  const categories = useGetStoreCategoriesQuery();
+  // The form's initial values (and its category options) must exist before it mounts.
+  if ((gradeId && preGrade.isLoading) || categories.isLoading) return <PageLoader />;
+  return <RequirementFormBody user={user} preGrade={preGrade.data} />;
+}
+
+function RequirementFormBody({ user, preGrade }: { user: User; preGrade?: PublicGrade }) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const gradeId = params.get('grade') ?? '';
   const listingId = params.get('listing') ?? '';
   const modeB = Boolean(listingId && gradeId);
 
-  const preGrade = useGetStoreGradeQuery(gradeId, { skip: !gradeId });
   const offers = useGetStoreGradeOffersQuery({ id: gradeId, ordering: 'rating' }, { skip: !modeB });
   const offer = offers.data?.results.find((o) => o.id === listingId);
   const categories = useGetStoreCategoriesQuery();
@@ -118,9 +127,11 @@ function RequirementForm({ user }: { user: User }) {
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    values: {
-      category: preGrade.data?.category ?? '',
-      grade: preGrade.data?.id ?? '',
+    // Built once: the pre-selected grade is loaded before this form mounts, so a late
+    // response can never reset the form (and wipe validation errors) under the user.
+    defaultValues: {
+      category: preGrade?.category ?? '',
+      grade: preGrade?.id ?? '',
       quantity: '',
       unit: 'MT',
       delivery_city: '',
@@ -128,7 +139,6 @@ function RequirementForm({ user }: { user: User }) {
       target_price: '',
       notes: '',
     },
-    resetOptions: { keepDirtyValues: true },
   });
   const categoryId = useWatch({ control, name: 'category' });
   const category = categories.data?.results.find((c) => c.id === categoryId);
@@ -162,7 +172,7 @@ function RequirementForm({ user }: { user: User }) {
     });
   }
 
-  const g = preGrade.data;
+  const g = preGrade;
   const recipient = modeB ? (offer?.seller_public_id ?? 'the seller') : 'admin';
 
   return (
