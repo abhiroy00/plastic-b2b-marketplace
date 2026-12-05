@@ -38,6 +38,15 @@ import type {
   OrganizationProfile,
   Paginated,
   Payment,
+  CategoryFacets,
+  GradeRatingSummary,
+  GradeSearchParams,
+  OfferOrdering,
+  PublicCategory,
+  PublicGrade,
+  PublicOffer,
+  PublicReview,
+  PublicSeller,
   PasswordResetConfirmInput,
   PasswordResetRequestInput,
   PlatformSetting,
@@ -109,6 +118,7 @@ export const api = createApi({
     'SellerKpis',
     'AuditLog',
     'AdminSettings',
+    'Storefront',
   ],
   endpoints: (build) => ({
     getMe: build.query<User, void>({
@@ -844,6 +854,52 @@ export const api = createApi({
       query: ({ key, ...body }) => ({ url: `/admin/settings/${key}/`, method: 'PUT', body }),
       invalidatesTags: ['AdminSettings'],
     }),
+
+    // Public storefront - readable without login (D-13 revised).
+    getStoreCategories: build.query<Paginated<PublicCategory>, void>({
+      query: () => ({ url: '/storefront/categories/', params: { page_size: 50 } }),
+      providesTags: ['Storefront'],
+    }),
+    getStoreCategory: build.query<PublicCategory, string>({
+      query: (slug) => `/storefront/categories/${slug}/`,
+      providesTags: ['Storefront'],
+    }),
+    getStoreCategoryFacets: build.query<CategoryFacets, string>({
+      query: (slug) => `/storefront/categories/${slug}/facets/`,
+      providesTags: ['Storefront'],
+    }),
+    getStoreGrades: build.query<Paginated<PublicGrade>, GradeSearchParams>({
+      query: (params) => ({
+        url: '/storefront/grades/',
+        params: Object.fromEntries(
+          Object.entries(params).filter(([, v]) => v !== undefined && v !== '' && v !== false),
+        ),
+      }),
+      providesTags: ['Storefront'],
+    }),
+    getStoreGrade: build.query<PublicGrade, string>({
+      query: (id) => `/storefront/grades/${id}/`,
+      providesTags: ['Storefront'],
+    }),
+    getStoreGradeOffers: build.query<
+      Paginated<PublicOffer>,
+      { id: string; ordering?: OfferOrdering; page?: number }
+    >({
+      query: ({ id, ...params }) => ({ url: `/storefront/grades/${id}/offers/`, params }),
+      providesTags: ['Storefront'],
+    }),
+    getStoreGradeReviews: build.query<Paginated<PublicReview>, { id: string; page?: number }>({
+      query: ({ id, ...params }) => ({ url: `/storefront/grades/${id}/reviews/`, params }),
+      providesTags: ['Storefront'],
+    }),
+    getStoreGradeRatingSummary: build.query<GradeRatingSummary, string>({
+      query: (id) => `/storefront/grades/${id}/rating-summary/`,
+      providesTags: ['Storefront'],
+    }),
+    getStoreTopSellers: build.query<PublicSeller[], void>({
+      query: () => '/storefront/sellers/top/',
+      providesTags: ['Storefront'],
+    }),
   }),
 });
 
@@ -966,4 +1022,13 @@ export const {
   useGetAuditLogQuery,
   useGetAdminSettingsQuery,
   useUpsertAdminSettingMutation,
+  useGetStoreCategoriesQuery,
+  useGetStoreCategoryQuery,
+  useGetStoreCategoryFacetsQuery,
+  useGetStoreGradesQuery,
+  useGetStoreGradeQuery,
+  useGetStoreGradeOffersQuery,
+  useGetStoreGradeReviewsQuery,
+  useGetStoreGradeRatingSummaryQuery,
+  useGetStoreTopSellersQuery,
 } = api;

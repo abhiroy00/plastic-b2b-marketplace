@@ -3,7 +3,6 @@ import { PageLoader } from '@/components/PageLoader';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
-import { homePathFor } from '@/portals/config';
 import type { PortalKey } from '@/types/api';
 
 /** Requires an authenticated user holding access to `portal`. UI gating only; the API enforces it too. */
@@ -29,14 +28,4 @@ export function RequirePortal({ portal }: { portal: PortalKey }) {
   }
   if (!auth.user.portals.includes(portal)) return <Navigate to="/unauthorized" replace />;
   return <Outlet />;
-}
-
-/** Sends visitors to the right place: login, or the portal their role belongs to. */
-export function RootRedirect() {
-  const auth = useAuth();
-  if (auth.status === 'loading') return <PageLoader />;
-  if (auth.status === 'authenticated') {
-    return <Navigate to={homePathFor(auth.user.portals)} replace />;
-  }
-  return <Navigate to="/login" replace />;
 }

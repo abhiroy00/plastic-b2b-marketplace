@@ -1,12 +1,13 @@
-import { lazy, Suspense, type ComponentType } from 'react';
+import { createElement, lazy, Suspense, type ComponentType } from 'react';
 import { createBrowserRouter, createMemoryRouter, type RouteObject } from 'react-router-dom';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { PageLoader } from '@/components/PageLoader';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { PortalLayout } from '@/layouts/PortalLayout';
+import { StoreLayout } from '@/features/storefront/StoreLayout';
 import { PORTAL_KEYS } from '@/portals/config';
 import type { PortalKey } from '@/types/api';
-import { RequirePortal, RootRedirect } from './guards';
+import { RequirePortal } from './guards';
 import { NotFoundPage, UnauthorizedPage } from './StatusPages';
 
 // Route-level code splitting: each page ships in its own chunk.
@@ -14,7 +15,19 @@ const LoginPage = lazy(() => import('@/features/auth/LoginPage'));
 const RegisterPage = lazy(() => import('@/features/auth/RegisterPage'));
 const ForgotPasswordPage = lazy(() => import('@/features/auth/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('@/features/auth/ResetPasswordPage'));
-const PortalDashboard = lazy(() => import('@/features/portal/PortalDashboard'));
+const HomePage = lazy(() => import('@/features/storefront/HomePage'));
+const StoreCatalogPage = lazy(() => import('@/features/storefront/CatalogPage'));
+const GradeDetailPage = lazy(() => import('@/features/storefront/GradeDetailPage'));
+const PostRequirementPage = lazy(() => import('@/features/storefront/PostRequirementPage'));
+const BuyerDashboard = lazy(() => import('@/features/dashboards/BuyerDashboard'));
+const SellerDashboard = lazy(() => import('@/features/dashboards/SellerDashboard'));
+const AdminOverview = lazy(() => import('@/features/dashboards/AdminOverview'));
+
+const DASHBOARDS: Record<PortalKey, ComponentType> = {
+  customer: BuyerDashboard,
+  seller: SellerDashboard,
+  admin: AdminOverview,
+};
 const AccountPage = lazy(() => import('@/features/account/AccountPage'));
 const CustomersPage = lazy(() => import('@/features/admin/CustomersPage'));
 const SellersPage = lazy(() => import('@/features/admin/SellersPage'));
@@ -87,8 +100,28 @@ const PORTAL_EXTRA_ROUTES: Partial<Record<PortalKey, RouteObject[]>> = {
 };
 
 export const routes: RouteObject[] = [
-  { path: '/', element: <RootRedirect /> },
-  { path: '/login', element: authPage(LoginPage) },
+  // Public storefront (D-13 revised): browsable without signing in.
+  {
+    path: '/',
+    element: <StoreLayout />,
+    children: [
+      { index: true, element: <HomePage /> },
+      { path: 'materials', element: <StoreCatalogPage /> },
+      { path: 'materials/:slug', element: <StoreCatalogPage /> },
+      { path: 'grades/:id', element: <GradeDetailPage /> },
+      { path: 'post-requirement', element: <PostRequirementPage /> },
+    ],
+  },
+  {
+    path: '/login',
+    element: (
+      <ErrorBoundary>
+        <Suspense fallback={<PageLoader />}>
+          <LoginPage />
+        </Suspense>
+      </ErrorBoundary>
+    ),
+  },
   { path: '/register', element: authPage(RegisterPage) },
   { path: '/forgot-password', element: authPage(ForgotPasswordPage) },
   { path: '/reset-password', element: authPage(ResetPasswordPage) },
@@ -99,7 +132,7 @@ export const routes: RouteObject[] = [
       {
         element: <PortalLayout portal={portal} />,
         children: [
-          { index: true, element: <PortalDashboard portal={portal} /> },
+          { index: true, element: createElement(DASHBOARDS[portal]) },
           ...(PORTAL_EXTRA_ROUTES[portal] ?? []),
           { path: '*', element: <NotFoundPage /> },
         ],

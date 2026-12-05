@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { useRegisterMutation } from '@/api/api';
 import { PageLoader } from '@/components/PageLoader';
@@ -27,6 +27,8 @@ type RegisterForm = z.infer<typeof registerSchema>;
 export default function RegisterPage() {
   const auth = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const initialRole = params.get('type') === 'seller' ? 'seller' : 'customer';
   const [register, { isLoading, error }] = useRegisterMutation();
   const {
     register: field,
@@ -34,7 +36,7 @@ export default function RegisterPage() {
     formState: { errors },
   } = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { role: 'customer' },
+    defaultValues: { role: initialRole },
   });
 
   if (auth.status === 'loading') return <PageLoader />;
@@ -69,7 +71,7 @@ export default function RegisterPage() {
                   value={role}
                   className="sr-only"
                   {...field('role')}
-                  defaultChecked={role === 'customer'}
+                  defaultChecked={role === initialRole}
                 />
                 {role === 'customer' ? 'Customer (buyer)' : 'Seller'}
               </label>

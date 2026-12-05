@@ -1,30 +1,76 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/inter';
+@import '@fontsource/poppins/400.css';
+@import '@fontsource/poppins/500.css';
+@import '@fontsource/poppins/600.css';
+@import '@fontsource/poppins/700.css';
+@import '@fontsource/poppins/800.css';
 
-/* Design tokens: navy primary, teal secondary, light neutral surfaces (shadcn/ui variable convention). */
+/*
+ * PolyNexus design tokens (shadcn/ui variable convention). Buyer/storefront is blue with
+ * an orange call-to-action; each portal re-themes `--primary` and its sidebar through
+ * `[data-portal]` so every existing page inherits the right accent automatically.
+ */
 :root {
-  --background: #f6f8fb;
-  --foreground: #0f1a2e;
+  --background: #f5f7fb;
+  --foreground: #101828;
   --card: #ffffff;
-  --card-foreground: #0f1a2e;
-  --primary: #12295a;
+  --card-foreground: #101828;
+  --primary: #1d4ed8;
   --primary-foreground: #ffffff;
   --secondary: #0f766e;
   --secondary-foreground: #ffffff;
+  --cta: #c2410c;
+  --cta-foreground: #ffffff;
+  --navy: #0b1736;
   --muted: #eef2f7;
-  --muted-foreground: #4b5b73;
-  --accent: #e6f4f2;
-  --accent-foreground: #0b4f4a;
+  --muted-foreground: #475467;
+  --accent: #eaf0ff;
+  --accent-foreground: #1e3a8a;
+  --success: #067647;
+  --success-soft: #ecfdf3;
+  --warning: #b54708;
+  --warning-soft: #fffaeb;
   --destructive: #b42318;
   --destructive-foreground: #ffffff;
-  --border: #d9e0ea;
-  --input: #c5cfdd;
+  --border: #e4e7ec;
+  --input: #d0d5dd;
+  --ring: #1d4ed8;
+  --radius: 0.75rem;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #344054;
+  --sidebar-muted: #1d4ed8;
+  --sidebar-active: #eaf0ff;
+  --sidebar-active-foreground: #1d4ed8;
+}
+
+[data-portal='seller'] {
+  --primary: #0f766e;
   --ring: #0f766e;
-  --radius: 0.5rem;
+  --accent: #e6f6f3;
+  --accent-foreground: #0b4f4a;
+  --background: #f3f7f6;
+  --sidebar: #0b3b37;
+  --sidebar-foreground: #c7ede6;
+  --sidebar-muted: #5eead4;
+  --sidebar-active: #155e56;
+  --sidebar-active-foreground: #ffffff;
+}
+
+[data-portal='admin'] {
+  --primary: #6d28d9;
+  --ring: #6d28d9;
+  --accent: #f1ebff;
+  --accent-foreground: #4c1d95;
+  --background: #f6f5fb;
+  --sidebar: #2e1065;
+  --sidebar-foreground: #ddd6fe;
+  --sidebar-muted: #a78bfa;
+  --sidebar-active: #5b21b6;
+  --sidebar-active-foreground: #ffffff;
 }
 
 @theme inline {
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Poppins', ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -33,18 +79,31 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
+  --color-cta: var(--cta);
+  --color-cta-foreground: var(--cta-foreground);
+  --color-navy: var(--navy);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-foreground: var(--sidebar-active-foreground);
+  --radius-xl: calc(var(--radius) + 4px);
   --radius-lg: var(--radius);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-sm: calc(var(--radius) - 6px);
 }
 
 @layer base {
@@ -57,8 +116,39 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+  }
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .container-page {
+    margin-inline: auto;
+    width: 100%;
+    max-width: 80rem;
+    padding-inline: 1rem;
+  }
+  @media (min-width: 640px) {
+    .container-page {
+      padding-inline: 1.5rem;
+    }
+  }
+  @media (min-width: 1024px) {
+    .container-page {
+      padding-inline: 2.5rem;
+    }
+  }
+  .eyebrow {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--primary);
   }
 }
