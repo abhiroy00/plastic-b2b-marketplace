@@ -4,31 +4,46 @@ Quotation-driven, multi-vendor B2B marketplace for plastic raw materials (HDPE, 
 
 Developed by **Innovative AI Solutions** · Private commercial project · All rights reserved (see [LICENSE](LICENSE)).
 
-> **Status: Phase 0 (architecture) and Phase 1 (foundation) are done; marketplace features are not built yet.** Read [docs/project-status.md](docs/project-status.md) for exact verified results and open blockers. Production deployment is prepared but **disabled**.
-
-## What exists today (Phase 1)
-- Django 5.2 LTS + DRF API: cookie-JWT auth (rotation, CSRF, lockout), roles, organization isolation, audit log, health/readiness, OpenAPI docs, Prometheus metrics, Celery.
-- React 19 + TypeScript + Tailwind portal shells with protected, role-based routing; features not yet built are labelled *Pending · Phase N*.
-- Docker/Compose, Nginx, CI, a disabled CD pipeline, AWS drafts, backup/restore/rollback scripts, full documentation.
+> **Status:** Phases 0-14 and the PolyNexus UI (public storefront, Buyer portal, Seller Central, Super Admin) are built; production deployment is prepared but **disabled**. See [docs/project-status.md](docs/project-status.md) for verified results and open blockers.
+>
+> **Branch:** the latest work is on **`develop`**. `main` is the production branch and can be behind.
 
 ## Quick start (local)
-Prerequisites: Python 3.13 (via [uv](https://docs.astral.sh/uv/)), Node 22+/24, PostgreSQL 16, Redis 7 (or Docker: `make up`).
+Prerequisites: Git, Python 3.13 (via [uv](https://docs.astral.sh/uv/)), Node 22+/24, and either **Docker Desktop** or your own PostgreSQL 16 (Redis 7 is optional for development).
 
 ```bash
-cp .env.example .env                                   # development-only values
-# Backend
+git clone -b develop https://github.com/abhiroy00/plastic-b2b-marketplace.git
+cd plastic-b2b-marketplace
+cp .env.example .env              # development-only values; manage.py reads this file
+```
+
+**Database - pick one**
+- Docker: `docker compose up -d postgres redis mailpit` (matches `.env.example`, nothing to edit).
+- Own PostgreSQL: create it once, and set `USE_REDIS=false` in `.env` if you have no Redis.
+  ```sql
+  CREATE ROLE plastic LOGIN CREATEDB PASSWORD 'plastic_dev_only';
+  CREATE DATABASE plastic_b2b OWNER plastic;
+  ```
+
+**Backend** (Windows paths shown; on Linux/macOS use `.venv/bin/python`)
+```bash
 cd backend
 uv venv --python 3.13 .venv
-uv pip install --python .venv/Scripts/python.exe --require-hashes -r requirements/dev.txt   # Linux/macOS: .venv/bin/python
-python manage.py migrate
-python manage.py seed_dev_users                        # synthetic accounts; prints the password once
-python manage.py runserver                             # http://localhost:8000  ·  docs http://localhost:8000/api/v1/docs/
-# Frontend (new terminal)
-cd frontend && npm ci && npm run dev                   # http://localhost:5173
-# Optional worker
-cd backend && celery -A config worker -l info -P solo
+uv pip install --python .venv/Scripts/python.exe --require-hashes -r requirements/dev.txt
+.venv/Scripts/python.exe manage.py migrate
+.venv/Scripts/python.exe manage.py seed_dev_users --password "Dev-Only-Pass-1234!"
+.venv/Scripts/python.exe manage.py seed_demo_marketplace    # demo products, sellers, orders
+.venv/Scripts/python.exe manage.py runserver                # http://localhost:8000
 ```
-Sign in at http://localhost:5173 with `customer@example.test`, `seller@example.test` or `admin@example.test` and the password printed by `seed_dev_users`. These accounts exist only in development (the command refuses to run otherwise).
+
+**Frontend** (second terminal)
+```bash
+cd frontend
+npm ci
+npm run dev                       # http://localhost:5173
+```
+
+Open http://localhost:5173 for the storefront (no login needed). Sign in with `customer@example.test`, `seller@example.test` or `admin@example.test` and the password above. These synthetic accounts exist only in development.
 
 ## Tests and checks
 ```bash
