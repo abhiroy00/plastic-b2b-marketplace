@@ -331,6 +331,8 @@ export interface SubmitRequirementRequest {
   notes?: string;
   /** Booking Mode B: submit directly to this seller instead of admin assignment. */
   seller_profile?: string;
+  /** Booking Mode B from the storefront: the public offer (listing) the customer picked. */
+  listing?: string;
 }
 
 /** What a seller sees of a requirement - the customer's public ID only (D-05). */
@@ -776,4 +778,139 @@ export interface PlatformSetting {
   is_public: boolean;
   created_at: string;
   updated_at: string;
+}
+
+// ---------------------------------------------------------------------------
+// Public storefront (no login; D-13 revised 2026-12-05). Seller public IDs only.
+// ---------------------------------------------------------------------------
+
+export interface PublicCategory {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  grade_count: number;
+  seller_count: number;
+  min_price: string | null;
+}
+
+export interface PublicSpecification {
+  attribute_id: string;
+  name: string;
+  unit: string;
+  value_text: string;
+  value_number: string | null;
+}
+
+export interface PublicGrade {
+  id: string;
+  name: string;
+  code: string;
+  description: string;
+  category: string;
+  category_name: string;
+  category_slug: string;
+  specifications: PublicSpecification[];
+  seller_count: number;
+  min_price: string | null;
+  max_price: string | null;
+  min_moq_kg: string | null;
+  in_stock: boolean;
+  avg_rating: string | null;
+  review_count: number;
+  completed_orders: number;
+  has_tds: boolean;
+  has_sds: boolean;
+  created_at: string;
+}
+
+export type StockStatus = 'in_stock' | 'limited' | 'out_of_stock';
+
+export interface PublicOffer {
+  /** Offer (listing) ID - send it as `listing` to request a quote from this seller. */
+  id: string;
+  seller_public_id: string;
+  seller_since: number;
+  seller_city: string;
+  seller_state: string;
+  seller_rating: string | null;
+  seller_review_count: number;
+  seller_completed_orders: number;
+  kyc_verified: boolean;
+  price_per_kg: string;
+  display_unit: string;
+  moq_kg: string;
+  packaging: string;
+  lead_time_days: number;
+  stock_status: StockStatus;
+}
+
+export interface PublicReview {
+  id: string;
+  rating: number;
+  comment: string;
+  order_public_id: string;
+  customer_public_id: string;
+  seller_public_id: string;
+  created_at: string;
+}
+
+export interface PublicSeller {
+  seller_public_id: string;
+  since: number;
+  city: string;
+  state: string;
+  rating: string | null;
+  review_count: number;
+  completed_orders: number;
+  categories: string[];
+}
+
+export interface CategoryFacets {
+  numeric_attributes: {
+    attribute_id: string;
+    name: string;
+    unit: string;
+    min: string;
+    max: string;
+    grades: number;
+  }[];
+  text_attributes: {
+    attribute_id: string;
+    name: string;
+    values: { value: string; grades: number }[];
+  }[];
+  states: { state: string; sellers: number }[];
+  price_min: string | null;
+  price_max: string | null;
+}
+
+export interface GradeRatingSummary {
+  avg_rating: string | null;
+  review_count: number;
+  distribution: Record<string, number>;
+}
+
+export type GradeOrdering =
+  'relevance' | 'price_asc' | 'price_desc' | 'rating' | 'sellers' | 'newest';
+export type OfferOrdering = 'rating' | 'price' | 'moq' | 'lead_time';
+
+export interface GradeSearchParams {
+  category?: string;
+  q?: string;
+  min_price?: string;
+  max_price?: string;
+  in_stock?: boolean;
+  listed?: boolean;
+  min_rating?: string;
+  has_tds?: boolean;
+  state?: string;
+  num_attr?: string;
+  num_min?: string;
+  num_max?: string;
+  text_attr?: string;
+  text_value?: string;
+  ordering?: GradeOrdering;
+  page?: number;
+  page_size?: number;
 }

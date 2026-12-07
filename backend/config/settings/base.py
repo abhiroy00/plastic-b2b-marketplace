@@ -72,6 +72,7 @@ INSTALLED_APPS = [
     "apps.complaints",
     "apps.audit",
     "apps.analytics",
+    "apps.storefront",
 ]
 
 MIDDLEWARE = [
@@ -225,6 +226,8 @@ REST_FRAMEWORK = {
         "login": env("THROTTLE_LOGIN", "10/min"),
         "otp": env("THROTTLE_OTP", "5/min"),
         "register": env("THROTTLE_REGISTER", "10/min"),
+        # Public storefront: one page view makes several calls, so it gets its own budget.
+        "storefront": env("THROTTLE_STOREFRONT", "300/min"),
     },
     "NUM_PROXIES": env_int("NUM_PROXIES", 0),
 }

@@ -3,6 +3,7 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from apps.catalog.models import MaterialCategory, MaterialGrade
+from apps.inventory.selectors import listings_for_catalog
 from apps.sellers.models import SellerProfile, SellerVerificationStatus
 
 from .models import Requirement
@@ -62,8 +63,31 @@ class RequirementCreateSerializer(serializers.Serializer):
         write_only=True,
         help_text="Booking Mode B: submit directly to this seller instead of admin assignment.",
     )
+    listing = serializers.PrimaryKeyRelatedField(
+        queryset=listings_for_catalog(),
+        required=False,
+        allow_null=True,
+        write_only=True,
+        help_text=(
+            "Booking Mode B from the public storefront: the offer the customer picked. Implies "
+            "that offer's seller and grade, so no seller identifier has to be exposed publicly."
+        ),
+    )
 
     def validate(self, attrs):
+        listing = attrs.pop("listing", None)
+        if listing is not None:
+            seller_profile = attrs.get("seller_profile")
+            if seller_profile is not None and seller_profile.pk != listing.seller_profile_id:
+                raise serializers.ValidationError(
+                    {"listing": "This offer belongs to a different seller."}
+                )
+            if attrs.get("grade") is not None and attrs["grade"].pk != listing.grade_id:
+                raise serializers.ValidationError(
+                    {"listing": "This offer is for a different grade."}
+                )
+            attrs["seller_profile"] = listing.seller_profile
+            attrs["grade"] = listing.grade
         category = attrs.get("category")
         grade = attrs.get("grade")
         if grade is not None:

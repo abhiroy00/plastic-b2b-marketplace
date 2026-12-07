@@ -68,3 +68,63 @@ export function renderApp(path: string) {
 }
 
 export const emptyOrgs = () => json({ count: 0, next: null, previous: null, results: [] });
+
+export const emptyPage = () => json({ count: 0, next: null, previous: null, results: [] });
+
+/** Empty-but-valid responses for every API call a portal dashboard makes. */
+export const DASHBOARD_HANDLERS: Record<PortalKey, Record<string, Handler>> = {
+  customer: {
+    'GET /requirements/mine/': () => json([]),
+    'GET /quotations/customer/': emptyPage,
+    'GET /orders/mine/': emptyPage,
+  },
+  seller: {
+    'GET /sellers/me/': () =>
+      json({
+        status: 'approved',
+        submitted_at: null,
+        reviewed_at: null,
+        rejection_reason: '',
+        suspended_reason: '',
+        documents: [],
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      }),
+    'GET /assignments/mine/': emptyPage,
+    'GET /quotations/mine/': emptyPage,
+    'GET /orders/seller/': emptyPage,
+    'GET /listings/mine/': emptyPage,
+    'GET /reviews/seller/': emptyPage,
+  },
+  admin: {
+    'GET /analytics/admin/kpis/': () =>
+      json({
+        total_orders: 0,
+        total_revenue: '0.00',
+        orders_by_status: {},
+        monthly_revenue: [],
+        active_sellers_count: 0,
+        pending_rfqs_count: 0,
+      }),
+    'GET /requirements/admin/': emptyPage,
+    'GET /quotations/admin/': emptyPage,
+    'GET /sellers/admin/': emptyPage,
+    'GET /listings/admin/': emptyPage,
+    'GET /complaints/admin/': emptyPage,
+    'GET /audit/admin/': emptyPage,
+  },
+};
+
+/** The signed-in session plus the empty dashboard data for that role's portal. */
+export function sessionAs(role: Role): Record<string, Handler> {
+  return {
+    'GET /auth/me/': () => json(makeUser(role)),
+    ...DASHBOARD_HANDLERS[PORTAL_FOR[role]],
+  };
+}
+
+export const DASHBOARD_HEADING: Record<PortalKey, RegExp> = {
+  customer: /^Welcome back/,
+  seller: /^Seller dashboard$/,
+  admin: /^Marketplace overview$/,
+};

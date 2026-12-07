@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-04 · Current phase: **Phase 0-14 finished locally where this sandboxed environment physically allows it. GitHub is now resolved (`gh` authenticated, CI running on every push - see Blockers); Docker is still not runnable in this local session, but CI's real Docker-based Infrastructure job is actually exercising it and its one real failure (Trivy backend-image CVEs) was just fixed. Phase 14's independent penetration test and Linux/Gunicorn load test are honestly marked NOT RUN - see Phase 14 detail below. Phase 15 is PREP-ONLY: by explicit user decision, only non-AWS documentation deliverables (UAT plan, release checklist, handover template) were drafted; no AWS resource was provisioned and no AWS command was run - see Phase 15 detail below. Its actual deliverable (a live system) remains NOT started, pending D-17/D-19/D-20/D-21 and explicit deployment approval.**
+Last updated: 2026-12-05 · **PolyNexus marketplace UI (storefront + three themed portals) added on branch `feature/polynexus-marketplace-ui` - see detail below.** · Current phase: **Phase 0-14 finished locally where this sandboxed environment physically allows it. GitHub is now resolved (`gh` authenticated, CI running on every push - see Blockers); Docker is still not runnable in this local session, but CI's real Docker-based Infrastructure job is actually exercising it and its one real failure (Trivy backend-image CVEs) was just fixed. Phase 14's independent penetration test and Linux/Gunicorn load test are honestly marked NOT RUN - see Phase 14 detail below. Phase 15 is PREP-ONLY: by explicit user decision, only non-AWS documentation deliverables (UAT plan, release checklist, handover template) were drafted; no AWS resource was provisioned and no AWS command was run - see Phase 15 detail below. Its actual deliverable (a live system) remains NOT started, pending D-17/D-19/D-20/D-21 and explicit deployment approval.**
 Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (named blocker) · NOT RUN (written but never executed).
 
 ## Phase summary
@@ -757,6 +757,33 @@ Legend: DONE = executed and verified in this environment · PARTIAL · BLOCKED (
   these in now would be inventing facts that are the client's to supply.
 - **No AWS resource was created, no AWS CLI/console command was run, and no deployment
   was attempted.** `PRODUCTION_DEPLOY_ENABLED` remains unset.
+
+## PolyNexus marketplace UI (2026-12-05, Windows, embedded PostgreSQL 16, no Docker)
+Client request: Flipkart-style buyer storefront + seller platform + admin panel, following
+`PolyNexus-Wireframe (1).html`. Client decisions: everything browsable publicly (D-13 revised),
+brand **PolyNexus**, demo data seeded.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Public storefront API (`apps/storefront`) | DONE | 26 tests in `tests/test_storefront.py` (anonymous, read-only/405, 404, filters, facets, privacy leak check, hidden reviews, Mode B via `listing`) |
+| Mode B via offer ID (`listing`) | DONE | requirement serializer + tests (wrong seller / wrong grade rejected) |
+| Demo data (`seed_demo_marketplace`, dev-only) | DONE | ran locally; refuses outside `ENVIRONMENT=development` + DEBUG |
+| Storefront pages (Home, catalog, grade detail, Post Requirement) | DONE | Vitest `tests/storefront.test.tsx` |
+| Role-tab login, themed portal layouts | DONE | Vitest auth/routing tests |
+| Buyer / Seller / Admin dashboards on real APIs | DONE | Vitest routing tests (data, empty, error+retry, loading) |
+| Backend suite | DONE | **381 passed**, coverage 88.35%; ruff check + format clean; bandit no issues |
+| Frontend | PARTIAL | typecheck + ESLint clean, build OK; Vitest **104 passed, 2 failed** - the same 2 (`quotations` "shares a submitted quotation", `analytics` "KPI tiles") also fail on unchanged `HEAD` on this machine (5 s timeouts under load), i.e. pre-existing, not regressions |
+| Playwright E2E | DONE | smoke specs updated for the storefront at `/` and new dashboards, plus a public-browse test: **8 passed** |
+
+Follow-ups: admin-uploadable product photos (photos are illustrative, picked from the
+material name); TDS/SDS download for signed-in buyers; requirement fields from the wireframe
+that have no backend yet (required-by date, purchase frequency, attachment) were deliberately
+omitted rather than faked.
+
+## Local setup check (2026-12-07, fresh clone of `develop`, Windows, no Docker)
+README steps did not work as written (`.env` was never loaded; demo seeding needed Redis). After
+the fix: migrate, both seed commands, frontend build, storefront API and all three logins
+verified on the fresh clone. The Docker Compose path is **NOT RUN** (no Docker on this machine).
 
 ## Test and quality results (last run 2026-12-04)
 - Backend: pytest **355 passed / 0 failed / 0 skipped** (~22 s on this machine) - unchanged

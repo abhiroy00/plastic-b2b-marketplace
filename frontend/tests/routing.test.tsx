@@ -1,14 +1,18 @@
 import { screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiError, emptyOrgs, json, makeUser, mockApi, renderApp } from './utils';
-import type { Role } from '@/types/api';
+import { apiError, DASHBOARD_HEADING, json, mockApi, renderApp, sessionAs } from './utils';
+import type { PortalKey, Role } from '@/types/api';
+
+const emptyList = () => json({ count: 0, next: null, previous: null, results: [] });
+const STOREFRONT = {
+  'GET /storefront/categories/': emptyList,
+  'GET /storefront/grades/': emptyList,
+  'GET /storefront/sellers/top/': () => json([]),
+};
 
 afterEach(() => vi.unstubAllGlobals());
 
-const meAs = (role: Role) => ({
-  'GET /auth/me/': () => json(makeUser(role)),
-  'GET /organizations/': emptyOrgs,
-});
+const meAs = sessionAs;
 
 describe('route protection', () => {
   it('redirects anonymous visitors from a portal to the login page', async () => {
@@ -32,15 +36,17 @@ describe('route protection', () => {
   });
 
   it.each([
-    ['customer', '/customer', 'Customer Portal'],
-    ['seller', '/seller', 'Seller Portal'],
-    ['super_admin', '/admin', 'Super Admin Portal'],
-  ] as [Role, string, string][])(
-    'lets a %s into their own portal shell',
-    async (role, path, title) => {
+    ['customer', 'customer', 'Customer Portal'],
+    ['seller', 'seller', 'Seller Portal'],
+    ['super_admin', 'admin', 'Super Admin Portal'],
+  ] as [Role, PortalKey, string][])(
+    'lets a %s into their own portal dashboard',
+    async (role, portal, title) => {
       mockApi(meAs(role));
-      renderApp(path);
-      expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
+      renderApp(`/${portal}`);
+      expect(
+        await screen.findByRole('heading', { name: DASHBOARD_HEADING[portal] }),
+      ).toBeInTheDocument();
       expect(screen.getByLabelText(`${title} navigation`)).toBeInTheDocument();
     },
   );
@@ -62,10 +68,23 @@ describe('route protection', () => {
     },
   );
 
-  it('redirects the root path to the signed-in user’s own portal', async () => {
-    mockApi(meAs('seller'));
+  it('serves the public storefront at the root path without signing in', async () => {
+    mockApi({ ...STOREFRONT, 'GET /auth/me/': () => apiError(401, 'not_authenticated', 'x') });
     const { router } = renderApp('/');
-    await waitFor(() => expect(router.state.location.pathname).toBe('/seller'));
+    expect(
+      await screen.findByRole('heading', { name: /buy plastic raw material/i }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.getByRole('link', { name: /login \/ register/i })).toBeInTheDocument();
+  });
+
+  it('links a signed-in user from the storefront to their own dashboard', async () => {
+    mockApi({ ...STOREFRONT, ...meAs('seller') });
+    renderApp('/');
+    expect(await screen.findByRole('link', { name: /my dashboard/i })).toHaveAttribute(
+      'href',
+      '/seller',
+    );
   });
 
   it('redirects an already signed-in user away from the login page', async () => {
@@ -100,17 +119,20 @@ describe('role-based navigation and honesty about pending features', () => {
     expect(screen.getAllByText(/Phase \d+/).length).toBeGreaterThan(0);
   });
 
-  it('shows the real account identity and an empty state instead of invented data', async () => {
+  it('shows the real account identity and empty states instead of invented data', async () => {
     mockApi(meAs('customer'));
     renderApp('/customer');
-    expect((await screen.findAllByText('CU00001')).length).toBeGreaterThanOrEqual(2); // header + account card
-    expect(await screen.findByText('No organisations yet')).toBeInTheDocument();
+    expect((await screen.findAllByText(/CU00001/)).length).toBeGreaterThanOrEqual(2); // header + sidebar
+    expect(
+      await screen.findByText('No order in progress. Approve a quotation to place one.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('No quotations waiting for you.')).toBeInTheDocument();
   });
 
-  it('lists real organisations returned by the API', async () => {
+  it('shows real orders returned by the API on the buyer dashboard', async () => {
     mockApi({
-      ...meAs('seller'),
-      'GET /organizations/': () =>
+      ...meAs('customer'),
+      'GET /orders/mine/': () =>
         json({
           count: 1,
           next: null,
@@ -118,34 +140,43 @@ describe('role-based navigation and honesty about pending features', () => {
           results: [
             {
               id: 'o1',
-              name: 'Synthetic Polymers Ltd',
-              org_type: 'seller',
-              is_active: true,
-              my_role: 'owner',
+              order_public_id: 'ORD-2026-00001',
+              seller_organization_name: 'Synthetic Polymers Ltd',
+              listing_grade: 'PP Raffia',
+              quantity_kg: '25000.000',
+              price_per_kg: '96.00',
+              total_amount: '2832000.00',
+              status: 'in_transit',
+              payment_confirmed_at: '2026-01-02T00:00:00Z',
+              cancelled_at: null,
+              cancelled_reason: '',
               created_at: '2026-01-01T00:00:00Z',
+              updated_at: '2026-01-02T00:00:00Z',
             },
           ],
         }),
     });
-    renderApp('/seller');
-    expect(await screen.findByText('Synthetic Polymers Ltd')).toBeInTheDocument();
-    expect(screen.getByText('owner')).toBeInTheDocument();
+    renderApp('/customer');
+    expect((await screen.findAllByText('ORD-2026-00001')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/25 MT/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('In transit').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('shows an error state with retry when the organisations request fails', async () => {
+  it('shows an error state with retry when a dashboard request fails', async () => {
     mockApi({
       ...meAs('seller'),
-      'GET /organizations/': () => apiError(500, 'server_error', 'An unexpected error occurred.'),
+      'GET /assignments/mine/': () =>
+        apiError(500, 'server_error', 'An unexpected error occurred.'),
     });
     renderApp('/seller');
-    expect(await screen.findByText('An unexpected error occurred.')).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load this section.")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('shows a loading skeleton while organisations load', async () => {
-    mockApi({ ...meAs('customer'), 'GET /organizations/': () => new Promise<Response>(() => {}) });
+  it('shows a loading state while dashboard data loads', async () => {
+    mockApi({ ...meAs('customer'), 'GET /orders/mine/': () => new Promise<Response>(() => {}) });
     const { container } = renderApp('/customer');
-    await screen.findByRole('heading', { name: 'Customer Portal' });
+    await screen.findByRole('heading', { name: DASHBOARD_HEADING.customer });
     await waitFor(() => expect(container.querySelector('[aria-busy="true"]')).not.toBeNull());
   });
 });
