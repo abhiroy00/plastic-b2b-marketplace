@@ -780,6 +780,11 @@ material name); TDS/SDS download for signed-in buyers; requirement fields from t
 that have no backend yet (required-by date, purchase frequency, attachment) were deliberately
 omitted rather than faked.
 
+## Local setup check (2026-12-07, fresh clone of `develop`, Windows, no Docker)
+README steps did not work as written (`.env` was never loaded; demo seeding needed Redis). After
+the fix: migrate, both seed commands, frontend build, storefront API and all three logins
+verified on the fresh clone. The Docker Compose path is **NOT RUN** (no Docker on this machine).
+
 ## Test and quality results (last run 2026-12-04)
 - Backend: pytest **355 passed / 0 failed / 0 skipped** (~22 s on this machine) - unchanged
   count from Phase 13 (Phase 14 was a verification/documentation pass, no backend code

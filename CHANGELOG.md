@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com), Conventional Commits, Se
 
 ## [Unreleased]
 
+### Fixed - local setup on a fresh machine (2026-12-07)
+- `manage.py` now reads the repository `.env` (real environment variables still win), so the
+  documented `cp .env.example .env` step actually takes effect.
+- Development-only `USE_REDIS=false` runs without Redis (in-process cache, inline tasks).
+- README quick start rewritten: clone `develop`, database setup, demo data seeding.
+
 ### Added - PolyNexus marketplace UI (2026-12-05, branch `feature/polynexus-marketplace-ui`)
 - Public storefront API `apps/storefront` (`/api/v1/storefront/...`): categories, category
   facets, grade search with filters/sorting, grade detail, compare-sellers offers, verified
